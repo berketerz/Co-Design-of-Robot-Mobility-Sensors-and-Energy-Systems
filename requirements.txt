@@ -1,0 +1,3 @@
+# Simülasyon standart kütüphaneyle çalışır. Görsel demo tkinter'ı kullanır.
+# İsteğe bağlı: gerçekçi harita görünümü ve robotun gözü paneli.
+Pillow>=10.1

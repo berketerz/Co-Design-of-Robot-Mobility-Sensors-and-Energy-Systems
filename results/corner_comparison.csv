@@ -1,0 +1,16 @@
+scenario,corridor_width_m,drive,delivered,status,time_s,distance_m
+corner,0.5,differential,0,blocked,0.0,0.0
+corner,0.5,ackermann,0,blocked,0.0,0.0
+corner,0.5,mecanum,0,blocked,0.0,0.0
+corner,0.75,differential,1,delivered,17.05,8.6
+corner,0.75,ackermann,0,collision,8.9,4.502964
+corner,0.75,mecanum,1,delivered,16.15,8.6
+corner,0.9,differential,1,delivered,17.05,8.6
+corner,0.9,ackermann,0,collision,9.15,4.67533
+corner,0.9,mecanum,1,delivered,16.15,8.6
+corner,1.0,differential,1,delivered,17.05,8.6
+corner,1.0,ackermann,1,delivered,14.8,8.215566
+corner,1.0,mecanum,1,delivered,16.15,8.6
+corner,1.3,differential,1,delivered,17.05,8.6
+corner,1.3,ackermann,1,delivered,14.8,8.215566
+corner,1.3,mecanum,1,delivered,16.15,8.6

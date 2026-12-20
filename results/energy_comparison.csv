@@ -1,0 +1,10 @@
+scenario,corridor_width_m,drive,sensor_layout,payload_kg,battery_initial_wh,delivered,status,time_s,distance_m,motion_wh,sensor_wh,compute_wh,battery_remaining_wh,mass_kg,peak_torque_nm,platform_cost_usd,blind_deg,reversals
+corner,1.0,differential,front-sides,0.0,0.12,1,delivered,17.05,8.6,0.056719386,0.0213125,0.011840278,0.030127836,19.3,1.007,1860.0,90,0
+corner,1.0,ackermann,front-sides,0.0,0.12,1,delivered,14.8,8.215566,0.04959721,0.0185,0.010277778,0.041625012,19.3,1.9,1760.0,90,0
+corner,1.0,mecanum,front-sides,0.0,0.12,1,delivered,16.15,8.6,0.064285702,0.0201875,0.011215278,0.02431152,19.3,0.703,2560.0,90,0
+corner,1.0,differential,front-sides,10.0,0.12,1,delivered,19.4,8.6,0.071052604,0.02425,0.013472222,0.011225174,29.3,1.524,1860.0,90,0
+corner,1.0,ackermann,front-sides,10.0,0.12,1,delivered,16.95,8.215566,0.062688287,0.0211875,0.011770833,0.02435338,29.3,2.877,1760.0,90,0
+corner,1.0,mecanum,front-sides,10.0,0.12,1,delivered,18.3,8.6,0.082133545,0.022875,0.012708333,0.002283122,29.3,1.065,2560.0,90,0
+corner,1.0,differential,front-sides,25.0,0.12,0,battery_depleted,19.8,7.568818,0.081369444,0.02475,0.01375,0.000130556,44.3,2.297,1860.0,90,0
+corner,1.0,ackermann,front-sides,25.0,0.12,1,delivered,19.9,8.215566,0.080884826,0.024875,0.013819444,0.00042073,44.3,4.337,1760.0,90,0
+corner,1.0,mecanum,front-sides,25.0,0.12,0,battery_depleted,17.25,7.025341,0.08634823,0.0215625,0.011979167,0.000110103,44.3,1.606,2560.0,90,0

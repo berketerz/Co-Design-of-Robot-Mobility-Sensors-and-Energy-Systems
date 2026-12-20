@@ -1,0 +1,5 @@
+scenario,corridor_width_m,drive,sensor_layout,obstacle_appears_s,first_detection_s,detection_delay_s,detected_by,status,end_time_s
+corner,1.0,differential,front,6.5,10.15,3.65,front,obstacle_detected,10.15
+corner,1.0,differential,front-rear,6.5,10.15,3.65,front,obstacle_detected,10.15
+corner,1.0,differential,front-sides,6.5,8.0,1.5,left,obstacle_detected,8.0
+corner,1.0,differential,all-round,6.5,8.0,1.5,left,obstacle_detected,8.0
