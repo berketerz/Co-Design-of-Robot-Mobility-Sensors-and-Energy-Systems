@@ -1,0 +1,1 @@
+# Harici Python paketi yok. Görsel demo standart kütüphanedeki tkinter'ı kullanır.
