@@ -1,6 +1,7 @@
 # Akademik Teorik Rapor: Robot Hareketliliği, Sensörler ve Enerji Sistemlerinin Eş-Tasarımı (Co-Design)
 
 **Ders:** Robotik Tasarım ve Uygulamalar — **Konu 25**  
+**Grup Üyeleri:** Yağızhan Burak Yakar · Yiğit Sağım · Oğuzhan Malkoç · Mehmet Berke Terzi  
 **Rapor Türü:** Sistem-Seviyesi Eş-Tasarım (*Co-Design*) Matematiksel Modelleme ve Deneysel Pareto Analizi
 
 ---
