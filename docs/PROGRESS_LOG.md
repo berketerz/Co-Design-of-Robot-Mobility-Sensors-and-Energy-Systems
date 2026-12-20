@@ -1,0 +1,19 @@
+# Proje İlerleme Günlüğü (Progress Log)
+
+**Ders:** Robotik Tasarım ve Uygulamalar  
+**Konu 25:** Robot Hareketliliği, Sensörler ve Enerji Sistemlerinin Eş-Tasarımı (*Co-Design of Robot Mobility, Sensors and Energy Systems*)
+
+---
+
+## Haftalık / Aşamalı Geliştirme Kayıtları
+
+| Tarih | Ne Yapıldı? | Mevcut Durum | Sonraki Adım |
+| :--- | :--- | :--- | :--- |
+| **Hafta 1** | Literatür taraması (Siegwart vd., Lynch & Park, Censi Co-Design çerçevesi) tamamlandı. 3 hareketlilik mimarisi (*Diff-Drive, Ackermann, Mecanum*) ve 3 sensör paketi (*Minimal, Balanced, Full 360°*) için fiziksel tasarım değişkenleri belirlendi. | Tasarım uzayı matrisi ($3 \times 3 = 9$ konfigürasyon) ve görev gereksinimleri kesinleşti. | Kinematik denklemlerin ve $R_{\min}$ kısıtlarının Python üzerinde modellenmesi. |
+| **Hafta 2** | `src/config.py` ve `src/kinematics.py` geliştirildi. Diferansiyel sürüş tekerlek hız doyumu, Ackermann bisiklet modeli ($R_{\min} = L / \tan\delta_{\max}$) ve 45° makaralı Mecanum Jakobiyen matrisi doğrulandı. | Üç hareketlilik modeli de RK2 (orta nokta) entegrasyonu ve ivme limitleriyle hatasız çalışıyor. | 2B vektörel ışın izleme (*raycasting*) ve kör nokta (*blind-spot*) algılama motorunun yazılması. |
+| **Hafta 3** | `src/sensors.py` ile NumPy tabanlı hızlı 2B Ray-AABB ve Ray-Circle kesişim algoritmaları gerçeklendi. Kısa süreli engel belleği ve aktif FoV dışı tehlikeli yakınlaşma (kör nokta ihlali) sayacı eklendi. | 144 ışınlı 360° LiDAR taraması adım başına `< 0.2 ms` altında gerçek zamanlı çalışıyor. | Eyleyici tork boyutlandırması ve elektromekanik güç/batarya tüketim modelinin kurulması. |
+| **Hafta 4** | `src/energy_model.py` tamamlandı. Toplam kütle ($m_{\text{şasi}} + m_{\text{sensör}} + m_{\text{batarya}} + m_{\text{yük}}$), aktarma verimi ($\eta$), yuvarlanma ve yanal makara kayma direnci ile sürekli sensör/GPU gücü ($12\text{ W} - 65\text{ W}$) birleştirildi. | Gerçek zamanlı Watt çekişi, Wh entegrasyonu, tepe eyleyici torku (Nm) ve `BATTERY_DEPLETED` başarısızlık modu doğrulandı. | 4 farklı endüstriyel tesis haritasının ve hareketlilik-duyarlı A* + yerel denetleyicinin inşası. |
+| **Hafta 5** | `src/environment.py` ve `src/planner.py` yazıldı. *Geniş Depo, Dar Koridorlar, Sıkışık Yükleme Alanı* ve *Dinamik Kalabalık Tesis* haritaları oluşturuldu; Ackermann için çok noktalı ileri-geri (K-dönüşü) ve Mecanum için yanal *strafe* denetleyicisi eklendi. | Robot yalnızca sensör FoV'u içinde algıladığı dinamik/statik engellere tepki veriyor; kör nokta etkileri fiziksel olarak gözlemleniyor. | 60 FPS etkileşimli Pygame arayüzünün (`src/visualizer.py`, `main.py`) geliştirilmesi. |
+| **Hafta 6** | Endüstriyel koyu temalı Pygame simülatörü, gerçekçi yönlendirilebilir Ackermann tekerlekleri, 45° Mecanum makaraları, yarı saydam canlı FoV poligonları ve Türkçe telemetri HUD ekranı tamamlandı. | Klavye kısayolları (`1/2/3`, `S`, `P`, `L`, `F`, `R`, `SPACE`) ile anlık eş-tasarım karşılaştırması 60 FPS akıcılığında çalışıyor. | Başlıksız (*headless*) çoklu-senaryo deney paketinin ve Pareto cephesi analizinin koşturulması. |
+| **Hafta 7** | `run_experiments.py` ve `src/metrics.py` ile 9 konfigürasyon $\times$ 4 senaryo $\times$ 5 tohum = 180 tam fizik bölümü koşturuldu. CSV veri setleri ve 300 DPI çözünürlüklü 4 akademik grafik üretildi. | `results/data/` ve `results/plots/` altındaki tüm nicel çıktılar doğrulandı; hiçbir tekil robotun tüm senaryolarda baskın olmadığı kanıtlandı. | Deneysel bulguların `README.md` ve `docs/THEORETICAL_REPORT.md` raporlarına işlenmesi ve teslim kontrolü. |
+| **Hafta 8** | Türkçe akademik teorik rapor (`docs/THEORETICAL_REPORT.md`), kapsamlı `README.md` ve ekip özgeçmiş klasörü (`cvs/README.md`) gerçek simülasyon verileriyle tamamlandı; duman testleri (*smoke test*) sıfır hata ile geçildi. | **Proje Teslime Hazır (%100 Tamamlandı).** | Ekip üyelerinin bireysel PDF özgeçmişlerini `cvs/` dizinine eklemesi ve sunum provası. |
