@@ -2,7 +2,7 @@ import math
 import unittest
 
 from src.robot import AckermannDrive, DifferentialDrive, MecanumDrive, Pose
-from src.scenario import DEFAULT_WIDTHS, corner
+from src.scenario import DEFAULT_WIDTHS, Scenario, corner, s_corridor, t_junction
 from src.sensors import RIGS
 from src.simulator import ACCELERATION, DT, MAX_SPEED, Simulation
 
@@ -122,3 +122,73 @@ class ManoeuvreTests(unittest.TestCase):
         self.drive_to_end(seeing)
         self.assertEqual((seeing.status, seeing.deliveries), ("delivered", 2))
         self.assertAlmostEqual(seeing.pose.heading, math.pi / 2)
+
+
+class SCorridorTests(unittest.TestCase):
+    def run_to_end(self, drive, width, rig=()):
+        sim = Simulation(s_corridor(width), drive, sensors=rig)
+        while not sim.done:
+            sim.step()
+        return sim
+
+    def test_ackermann_turns_left_then_right(self):
+        sim = self.run_to_end(AckermannDrive(), 1.0)
+        self.assertEqual(sim.status, "delivered")
+        self.assertAlmostEqual(sim.pose.heading, 0.0, places=6)
+        self.assertAlmostEqual(sim.pose.y, 5.2, places=6)
+
+    def test_rear_sensor_reverses_through_both_narrow_corners(self):
+        sim = self.run_to_end(AckermannDrive(), 0.75, RIGS["front-rear"])
+        self.assertEqual(sim.status, "delivered")
+        self.assertEqual(sim.reversals, 8)
+        self.assertGreater(sim.pose.x, 8.9)
+
+    def test_ackermann_rejects_a_route_that_is_not_square(self):
+        diagonal = Scenario("diagonal", Pose(1.0, 1.0), ((2.0, 1.0), (4.0, 3.0)), ())
+        with self.assertRaisesRegex(ValueError, "90 derecelik"):
+            Simulation(diagonal, AckermannDrive())
+
+
+class TJunctionTests(unittest.TestCase):
+    def test_turn_shift_lets_ackermann_leave_a_junction_it_would_scrape(self):
+        # Turning from the junction centre leaves the robot too far left for the 0,75 m arm;
+        # the planner starts the manoeuvre a little earlier or later instead.
+        sim = Simulation(t_junction(0.75), AckermannDrive(), sensors=RIGS["front-rear"])
+        while not sim.done:
+            sim.step()
+        self.assertEqual(sim.status, "delivered")
+        self.assertAlmostEqual(sim.pose.y, 6.4, places=6)
+
+    def test_t_junction_width_is_checked(self):
+        with self.assertRaisesRegex(ValueError, "T-kavşakta"):
+            t_junction(3.5)
+
+
+class MovingObstacleTests(unittest.TestCase):
+    def test_obstacle_moves_after_it_appears_and_then_stops(self):
+        from src.scenario import TimedObstacle
+        cart = TimedObstacle((0.0, 0.0, 1.0, 1.0), 2.0, velocity=(0.5, 0.0), travel_s=4.0)
+        self.assertEqual(cart.bounds_at(1.0), (0.0, 0.0, 1.0, 1.0))
+        self.assertEqual(cart.bounds_at(4.0), (1.0, 0.0, 2.0, 1.0))
+        self.assertEqual(cart.bounds_at(30.0), (2.0, 0.0, 3.0, 1.0))
+        self.assertFalse(TimedObstacle((0.0, 0.0, 1.0, 1.0), 2.0).moving)
+
+
+class YieldTests(unittest.TestCase):
+    def test_static_obstacle_still_ends_the_run(self):
+        sim = Simulation(corner(1.0, with_obstacle=True), DifferentialDrive(), sensors=RIGS["front-sides"])
+        while not sim.done:
+            sim.step()
+        self.assertEqual(sim.status, "obstacle_detected")
+        self.assertEqual(sim.waited, 0.0)
+
+    def test_traffic_that_never_leaves_makes_the_robot_wait_until_the_time_limit(self):
+        from dataclasses import replace
+        from src.scenario import DEFAULT_T_OBSTACLE
+        parked = replace(DEFAULT_T_OBSTACLE, travel_s=2.0)  # stops in the right arm, still in view
+        scenario = replace(t_junction(1.0), timed_obstacle=parked)
+        sim = Simulation(scenario, DifferentialDrive(), sensors=RIGS["front-sides"])
+        while not sim.done:
+            sim.step()
+        self.assertEqual(sim.status, "timeout")
+        self.assertGreater(sim.waited, 40.0)

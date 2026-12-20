@@ -3,7 +3,7 @@ import csv
 from pathlib import Path
 
 from src.energy import DEFAULT_BATTERY_WH, DEFAULT_LOADS, EnergyBudget
-from src.scenario import DEFAULT_WIDTHS, DEMO, corner
+from src.scenario import DEFAULT_WIDTHS, DEMO, LAYOUTS
 from src.sensors import RIG_LABELS, RIGS, SENSOR_LABELS
 from src.simulator import Simulation
 
@@ -21,10 +21,10 @@ def write_csv(path, rows):
     print(f"Ölçümler: {path}")
 
 
-def compare(widths, output):
+def compare(widths, output, layout="corner"):
     rows = []
     for width in widths:
-        scenario = corner(width)
+        scenario = LAYOUTS[layout](width)
         for name, drive in DRIVES.items():
             sim = Simulation(scenario, drive())
             while not sim.done:
@@ -142,7 +142,8 @@ def run_batch(args):
 def main() -> int:
     parser = argparse.ArgumentParser(description="Grup 4 | 2B yük taşıma demosu")
     parser.add_argument("--headless", action="store_true", help="Pencere açmadan çalıştır")
-    parser.add_argument("--scenario", choices=("demo", "corner"), help="Haritayı seç")
+    parser.add_argument("--scenario", choices=("demo", *LAYOUTS),
+                        help="Haritayı seç: demo, corner (tek köşe) veya s_corridor (S-koridor)")
     parser.add_argument("--drive", choices=DRIVES, help="Tek koşu için sürüş modelini seç")
     parser.add_argument("--width", type=float, help="Tek dar köşe koşusunun koridor genişliği (m)")
     comparison = parser.add_mutually_exclusive_group()
@@ -213,7 +214,7 @@ def main() -> int:
         if args.scenario == "demo" or args.drive is not None or args.width is not None or args.sensors:
             parser.error("--compare dar köşede üç sürüşü çalıştırır. Genişlikler için --widths kullanın.")
         try:
-            compare(args.widths or DEFAULT_WIDTHS, args.output)
+            compare(args.widths or DEFAULT_WIDTHS, args.output, args.scenario or "corner")
         except ValueError as error:
             parser.error(str(error))
         return 0
@@ -232,9 +233,9 @@ def main() -> int:
         else:
             scenario_name = "demo"
     if scenario_name == "demo" and (args.width is not None or drive_name == "ackermann" or sensor_experiment or energy_run):
-        parser.error("Genişlik seçimi, Ackermann, sensör ve enerji deneyleri corner senaryosunu kullanır.")
+        parser.error("Genişlik seçimi, Ackermann, sensör ve enerji deneyleri corner veya s_corridor haritasını kullanır.")
     try:
-        scenario = DEMO if scenario_name == "demo" else corner(
+        scenario = DEMO if scenario_name == "demo" else LAYOUTS[scenario_name](
             args.width if args.width is not None else 1.0, with_obstacle=sensor_experiment,
         )
     except ValueError as error:

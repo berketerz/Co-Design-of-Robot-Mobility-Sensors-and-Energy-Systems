@@ -5,11 +5,11 @@ from tkinter import ttk
 
 from src.energy import DRIVE_IDLE_W
 from src.robot import AckermannDrive, DifferentialDrive, MecanumDrive
-from src.scenario import DEFAULT_CORNER_OBSTACLE, TimedObstacle
+from src.scenario import DEFAULT_OBSTACLES, LAYOUT_LABELS, TimedObstacle
 from src.sensors import DEFAULT_SENSOR_W, RIG_LABELS, RIGS, SENSOR_LABELS
 from src.simulator import BODY_RADIUS, DT, Simulation
 
-from . import pages, sketch
+from . import pages, scene, sketch
 from .showcase import Conditions
 
 
@@ -30,6 +30,15 @@ LOAD = "#ffd077"
 VISIBLE = "#26746c"
 BLIND = "#a96945"
 OBSTACLE = "#e37163"
+# Realistic view: robot shell, carton obstacle and the robot's-eye inset.
+SHELL = "#f2f4f6"
+CARTON = "#c9a06a"
+CART = "#e2b23a"
+EYE_FRAME = "#15191d"
+EYE_PLAN = "#3fae5a"
+EYE_TRAIL = "#e8782a"
+EYE_SCAN = "#2aa996"
+EYE_ROBOT = "#b05a5a"
 # Spent energy in comparison battery bars.
 SPENT_MOTION = "#4f7f9c"
 SPENT_SENSOR = "#c9a24f"
@@ -46,6 +55,7 @@ DRIVE_COLORS = {
 STATUSES = {
     "to_pickup": "Yük almaya gidiyor",
     "carrying": "Yükü taşıyor",
+    "yielding": "Yol veriyor · Aracın geçmesini bekliyor",
     "delivered": "Teslimat tamamlandı",
     "blocked": "Robot başlayamadı · Gövde koridora sığmıyor",
     "collision": "Robot durdu · Engel veya tesis sınırı",
@@ -105,6 +115,15 @@ class DemoView:
         self.sidebar_items = []
         self.matrix = None
         self.pareto = None
+        # Realistic top view and sensor maps need Pillow; without it the schematic map stays.
+        self.realistic = scene.AVAILABLE
+        # The sensor map inset is off until someone asks for it (button or E).
+        self.show_eye = False
+        # Facility map for the presets; H moves every scene on to the next map.
+        self.map_layout = "corner"
+        self.photos = scene.PhotoCache() if scene.AVAILABLE else None
+        self.frame_images = []
+        self.eyes = {}
         self.font_scale = 1.0
         self.fonts = {
             key: tkfont.Font(root, family="Segoe UI", size=size, weight=weight)
@@ -152,6 +171,20 @@ class DemoView:
         self.button(controls, "Yeniden başlat", self.restart, font=body).pack(side="left", padx=8)
         self.speed_button = self.button(controls, "1×", self.change_speed, width=4, font=body)
         self.speed_button.pack(side="left")
+        self.view_button = None
+        self.eye_button = None
+        if scene.AVAILABLE:
+            self.view_button = self.button(controls, "", self.toggle_view, font=body)
+            self.view_button.pack(side="left", padx=8)
+            root.bind("<KeyPress-g>", lambda _: self.toggle_view())
+            self.eye_button = self.button(controls, "", self.toggle_eye, font=body)
+            self.eye_button.pack(side="left", padx=(0, 8))
+            root.bind("<KeyPress-e>", lambda _: self.toggle_eye())
+        self.map_button = None
+        if presets:
+            self.map_button = self.button(controls, "", self.toggle_layout, font=body)
+            self.map_button.pack(side="left", padx=(0 if self.view_button is not None else 8, 0))
+            root.bind("<KeyPress-h>", lambda _: self.toggle_layout())
         self.metrics = tk.StringVar()
         tk.Label(controls, textvariable=self.metrics, bg=BACKGROUND, fg=TEXT,
                  font=self.fonts["metrics"]).pack(side="right")
@@ -212,6 +245,7 @@ class DemoView:
             self.legend_labels.append(tk.Label(legend, text=f"{mark}  {label}", bg=PANEL, fg=color,
                                                font=body))
         self.previous_label = tk.Label(legend, bg=PANEL, font=body)
+        self.update_view_labels()
         self.canvas = tk.Canvas(
             stage, width=790 if presets else 800, height=475 if presets else 540,
             bg=PANEL, highlightthickness=0,
@@ -363,8 +397,13 @@ class DemoView:
         dx, dy = contact[0] - sim.pose.x, contact[1] - sim.pose.y
         length = hypot(dx, dy) or 1
         offset = 0.30 * self.scale + 14
-        self.canvas.create_text(x + dx / length * offset, y - dy / length * offset, text="Temas",
-                                fill=OBSTACLE, font=self.fonts["label"], tags=("contact",))
+        label = self.canvas.create_text(x + dx / length * offset, y - dy / length * offset, text="Temas",
+                                        fill=OBSTACLE, font=self.fonts["label"], tags=("contact",))
+        if self.realistic:
+            left, top, right, bottom = self.canvas.bbox(label)
+            plate = self.canvas.create_rectangle(left-4, top-1, right+4, bottom+1, fill=BACKGROUND, outline="",
+                                                 tags=("contact",))
+            self.canvas.tag_lower(plate, label)
 
     def draw_result_card(self):
         title, color = RESULT_TITLES.get(self.sim.status, (STATUSES[self.sim.status], MUTED))
@@ -400,7 +439,10 @@ class DemoView:
         height = sum(line) + 52
         # Corner maps have a solid wall block below the corridor; the demo map is free there.
         center_x, _ = self.point(self.scenario.width / 2, 0)
-        _, center_y = self.point(0, 1.0 if self.scenario.name == "corner" else 0.6)
+        floor = next((y2 for x1, y1, x2, y2 in self.scenario.obstacles
+                      if y1 == 0 and x1 == 0 and x2 == self.scenario.width), None)
+        card_y = 1.0 if self.scenario.name == "corner" else floor / 2 if floor else 0.6
+        _, center_y = self.point(0, card_y)
         top = center_y - height / 2
         canvas = self.canvas
         canvas.create_rectangle(center_x - width / 2, top, center_x + width / 2, top + height,
@@ -435,7 +477,7 @@ class DemoView:
 
     def select_preset(self, index):
         self.selected = index
-        self.conditions = self.presets[index].conditions
+        self.conditions = self.presets[index].conditions.on_layout(self.map_layout)
         if self.presets[index].panels:
             self.start_comparison(index)
         else:
@@ -453,6 +495,8 @@ class DemoView:
             self.update_controls()
         else:
             self.conditions, sim = editor.result
+            self.map_layout = self.conditions.layout
+            self.update_view_labels()
             self.selected = None
             self.reset(sim)
         self.root.focus_set()
@@ -471,7 +515,8 @@ class DemoView:
 
     def start_comparison(self, index):
         preset = self.presets[index]
-        sims = [panel.conditions.create() for panel in preset.panels]
+        sims = [panel.conditions.on_layout(self.map_layout).create() for panel in preset.panels]
+        self.eyes = {}
         self.race = [{"sim": sim, "samples": [sim.sample()], "title": panel.title}
                      for sim, panel in zip(sims, preset.panels)]
         self.race_index = index
@@ -480,7 +525,8 @@ class DemoView:
         self.page = None
         self.playing = False
         self.card_hidden = False
-        self.heading.set(preset.heading or preset.label)
+        heading = preset.heading or preset.label
+        self.heading.set(heading if self.map_layout == "corner" else f"{LAYOUT_LABELS[self.map_layout]} · {heading}")
         first = preset.panels[0].conditions
         info = ["Aynı başlangıç, rota ve koridor"]
         if first.payload_kg is not None:
@@ -514,6 +560,7 @@ class DemoView:
                 and len(self.samples) > 1):
             self.previous_run = self.run_summary()
         self.race = None
+        self.eyes = {}
         self.sim = sim
         self.scenario = self.sim.scenario
         # Compare like with like: a trail from another drive type would only add noise.
@@ -526,6 +573,8 @@ class DemoView:
         self.samples = [self.sim.sample()]
         self.playing = not self.presets
         title = f"Yük taşıma · {DRIVE_LABELS[type(self.sim.drive)]}"
+        if self.scenario.name in LAYOUT_LABELS and self.scenario.name != "corner":
+            title = f"{LAYOUT_LABELS[self.scenario.name]} · {title}"
         if self.scenario.corridor_width is not None:
             corridor = f"{self.scenario.corridor_width:.2f}".replace(".", ",")
             title += f" · {corridor} m"
@@ -544,7 +593,8 @@ class DemoView:
             obstacle = self.scenario.timed_obstacle
             if obstacle is not None:
                 x1, y1, x2, y2 = obstacle.bounds
-                description.append(f"Engel {(x1+x2)/2:g} / {(y1+y2)/2:g} m · {obstacle.appears_at:g} s")
+                description.append(f"Engel {(x1+x2)/2:g} / {(y1+y2)/2:g} m · {obstacle.appears_at:g} s"
+                                   + (" · hareketli" if obstacle.moving else ""))
             changes = self.assumption_changes()
             if changes:
                 description.append("Rapor dışı varsayım: " + ", ".join(changes))
@@ -621,6 +671,7 @@ class DemoView:
                     if not run["sim"].done:
                         run["sim"].step()
                         run["samples"].append(run["sim"].sample())
+                        self.observe(run["sim"])
             if self.finished():
                 self.playing = False
                 self.update_controls()
@@ -631,6 +682,7 @@ class DemoView:
                     if not self.sim.done:
                         self.sim.step()
                         self.samples.append(self.sim.sample())
+                        self.observe(self.sim)
                 self.draw()
             if self.sim.done:
                 self.playing = False
@@ -646,6 +698,8 @@ class DemoView:
         return self.map_x + x * self.scale, self.map_y + (self.scenario.height - y) * self.scale
 
     def station(self, position, label, color):
+        if self.realistic:
+            return  # Painted on the floor of the backdrop.
         x, y = self.point(*position)
         radius = max(6, 0.23 * self.scale)
         self.canvas.create_oval(x-radius, y-radius, x+radius, y+radius, outline=color, width=2, dash=(3, 4))
@@ -662,11 +716,16 @@ class DemoView:
         """Floor, grid, walls and corridor width at the current map origin and scale."""
         canvas = self.canvas
         width, height = self.scenario.width, self.scenario.height
-        canvas.create_rectangle(*self.point(0, height), *self.point(width, 0), fill="#111e28", outline=MUTED)
-        for x in range(1, int(width)):
-            canvas.create_line(*self.point(x, 0), *self.point(x, height), fill="#263844")
-        for y in range(1, int(height)):
-            canvas.create_line(*self.point(0, y), *self.point(width, y), fill="#263844")
+        if self.realistic:
+            left, top = self.point(0, height)
+            canvas.create_image(left, top, image=self.photos.backdrop(self.scenario, self.scale), anchor="nw")
+            canvas.create_rectangle(left, top, *self.point(width, 0), outline="#0a1016", width=2)
+        else:
+            canvas.create_rectangle(*self.point(0, height), *self.point(width, 0), fill="#111e28", outline=MUTED)
+            for x in range(1, int(width)):
+                canvas.create_line(*self.point(x, 0), *self.point(x, height), fill="#263844")
+            for y in range(1, int(height)):
+                canvas.create_line(*self.point(0, y), *self.point(width, y), fill="#263844")
         if axes and self.presets:
             for value in range(0, int(width) + 1, 2):
                 x, y = self.point(value, 0)
@@ -674,7 +733,7 @@ class DemoView:
             for value in range(2, int(height) + 1, 2):
                 x, y = self.point(0, value)
                 canvas.create_text(x-13, y, text=str(value), fill=MUTED, font=self.fonts["small"])
-        if blind and self.sim.scans:
+        if blind and self.sim.scans and not self.realistic:
             pose = self.sim.pose
             reach = max(sensor.reach + sensor.offset for sensor in self.sim.sensors)
             # The disk shows nearby free space; walls and sensor fans cover it below.
@@ -686,7 +745,7 @@ class DemoView:
                 x, y = self.point(pose.x + reach * cos(direction), pose.y + reach * sin(direction))
                 points.extend((max(bounds[0], min(bounds[2], x)), max(bounds[1], min(bounds[3], y))))
             canvas.create_polygon(*points, fill=BLIND, stipple="gray25", tags=("blind-region",))
-        for x1, y1, x2, y2 in self.scenario.obstacles:
+        for x1, y1, x2, y2 in () if self.realistic else self.scenario.obstacles:
             left, top = self.point(x1, y2)
             right, bottom = self.point(x2, y1)
             canvas.create_rectangle(left, top, right, bottom, fill=WALL, outline="")
@@ -703,20 +762,28 @@ class DemoView:
             for edge in (top, bottom):
                 canvas.create_line(x-5, edge, x+5, edge, fill=MUTED, width=2)
             label = f"{self.scenario.corridor_width:.2f} m".replace(".", ",")
-            canvas.create_text(x, top-11, text=label, fill=TEXT, font=self.fonts["label"],
-                               tags=("corridor-label",))
+            text = canvas.create_text(x, top-11, text=label, fill=TEXT, font=self.fonts["label"],
+                                      tags=("corridor-label",))
+            if self.realistic:
+                left, upper, right, lower = canvas.bbox(text)
+                plate = canvas.create_rectangle(left-5, upper-1, right+5, lower+1, fill=BACKGROUND, outline="")
+                canvas.tag_lower(plate, text)
 
     def draw_scans(self, sim):
         for reading in sim.scans:
             vertices = (reading.origin, *reading.endpoints)
             points = (self.point(*vertex) for vertex in vertices)
             self.canvas.create_polygon(*(coordinate for point in points for coordinate in point),
-                                       fill=VISIBLE, outline=LOAD if reading.sees_obstacle else ROBOT,
+                                       fill=ROBOT if self.realistic else VISIBLE,
+                                       stipple="gray25" if self.realistic else "",
+                                       outline=LOAD if reading.sees_obstacle else ROBOT,
                                        tags=("sensor-fov",))
             ox, oy = self.point(*reading.origin)
             self.canvas.create_oval(ox-3, oy-3, ox+3, oy+3, fill=ROBOT, outline="")
 
     def draw_route(self):
+        if self.realistic and self.scenario.corridor_width is not None:
+            return  # The painted centre line is the route reference.
         start = self.scenario.start
         route_points = [self.point(start.x, start.y), *(self.point(*point) for point in self.scenario.route)]
         self.canvas.create_line(*(coordinate for point in route_points for coordinate in point),
@@ -724,9 +791,11 @@ class DemoView:
 
     def draw_trail(self, samples, color):
         if len(samples) > 1:
-            trail = (self.point(row["x_m"], row["y_m"]) for row in samples)
-            self.canvas.create_line(*(coordinate for point in trail for coordinate in point),
-                                    fill=color, width=3, capstyle="round", joinstyle="round")
+            trail = [coordinate for row in samples for coordinate in self.point(row["x_m"], row["y_m"])]
+            if self.realistic:
+                # Dark underlay keeps the light drive colours readable on concrete.
+                self.canvas.create_line(*trail, fill=BACKGROUND, width=6, capstyle="round", joinstyle="round")
+            self.canvas.create_line(*trail, fill=color, width=3, capstyle="round", joinstyle="round")
 
     def draw_robot(self, sim, samples):
         canvas = self.canvas
@@ -740,7 +809,15 @@ class DemoView:
         canvas.create_oval(x-radius, y-radius, x+radius, y+radius, outline=blend(edge, amount=0.7),
                            width=2, dash=(4, 3), tags=("footprint",))
         steering = samples[-1].get("steering_rad", 0.0) if samples else 0.0
-        sketch.RobotSketch(canvas, self.point, pose).draw(sim.drive, color, edge, BACKGROUND, steering)
+        robot = sketch.RobotSketch(canvas, self.point, pose)
+        if self.realistic:
+            shift = 0.05 * self.scale
+            body = 0.24 * self.scale
+            canvas.create_oval(x-body+shift, y-body+shift, x+body+shift, y+body+shift, fill="#1b1d20",
+                               stipple="gray50", outline="")
+            robot.draw(sim.drive, color, edge, SHELL, steering, arrow=BACKGROUND, dome=edge)
+        else:
+            robot.draw(sim.drive, color, edge, BACKGROUND, steering)
         if isinstance(sim.drive, MecanumDrive) and len(samples) > 1 and not sim.done:
             prev_x, prev_y = self.point(samples[-2]["x_m"], samples[-2]["y_m"])
             dx, dy = x - prev_x, y - prev_y
@@ -766,15 +843,159 @@ class DemoView:
         self.canvas.create_rectangle(load_x-half, load_y-half, load_x+half, load_y+half, fill=LOAD,
                                      outline=BACKGROUND)
 
+    def top_left_block(self):
+        """The wall block in the map's top-left corner, free for notes and the sensor map inset."""
+        return next(((x1, y1, x2, y2) for x1, y1, x2, y2 in self.scenario.obstacles
+                     if x1 == 0 and y2 == self.scenario.height), None)
+
+    def toggle_view(self):
+        self.realistic = not self.realistic
+        self.update_view_labels()
+        self.draw()
+
+    def toggle_layout(self):
+        layouts = list(LAYOUT_LABELS)
+        self.map_layout = layouts[(layouts.index(self.map_layout) + 1) % len(layouts)]
+        self.update_view_labels()
+        if self.page is not None:
+            return
+        if self.race is not None:
+            self.start_comparison(self.race_index)
+        else:
+            self.conditions = self.conditions.on_layout(self.map_layout)
+            self.previous_run = None
+            self.reset()
+
+    def toggle_eye(self):
+        if not self.realistic:
+            return  # The inset belongs to the realistic view.
+        self.show_eye = not self.show_eye
+        self.update_view_labels()
+        self.draw()
+
+    def update_view_labels(self):
+        if getattr(self, "eye_button", None) is not None:
+            self.eye_button.configure(text="Robotun gözü: Açık" if self.show_eye else "Robotun gözü: Kapalı",
+                                      state="normal" if self.realistic else "disabled",
+                                      bg=SELECTED if self.show_eye and self.realistic else CONTROL)
+        if getattr(self, "map_button", None) is not None:
+            self.map_button.configure(text=f"Harita: {LAYOUT_LABELS[self.map_layout]}")
+        if self.view_button is not None:
+            self.view_button.configure(text="Görünüm: Gerçekçi" if self.realistic else "Görünüm: Şema")
+        if self.legend_labels:
+            if not self.realistic:
+                mark, label, color = "▧", "Kör bölge", "#e2a682"
+            elif self.show_eye:
+                mark, label, color = "▦", "Robotun gözü (sol üst)", MUTED
+            else:
+                mark, label, color = "▦", "Robotun gözü kapalı (E)", MUTED
+            self.legend_labels[4].configure(text=f"{mark}  {label}", fg=color)
+
+    def observe(self, sim):
+        """Add the latest rays to this run's sensor map."""
+        if not scene.AVAILABLE or not sim.scans:
+            return
+        eye = self.eyes.get(id(sim))
+        if eye is None:
+            eye = self.eyes[id(sim)] = scene.SensorMap(sim.scenario)
+        eye.observe(sim.scans)
+
+    def draw_timed_obstacle(self, sim):
+        x1, y1, x2, y2 = sim.active_obstacle
+        left, top = self.point(x1, y2)
+        right, bottom = self.point(x2, y1)
+        outline = LOAD if sim.detecting_sensors else TEXT
+        obstacle = sim.scenario.timed_obstacle
+        moving = obstacle.moving
+        if not self.realistic:
+            self.canvas.create_rectangle(left, top, right, bottom, fill=OBSTACLE, outline=outline, width=2,
+                                         tags=("timed-obstacle",))
+        else:
+            # A dropped carton, or a yellow cart when it is cross traffic; both cast a shadow.
+            shift = 0.05 * self.scale
+            self.canvas.create_rectangle(left+shift, top+shift, right+shift, bottom+shift, fill="#1b1d20",
+                                         stipple="gray50", outline="", tags=("timed-obstacle",))
+            self.canvas.create_rectangle(left, top, right, bottom, fill=CART if moving else CARTON,
+                                         outline=outline, width=2, tags=("timed-obstacle",))
+            if moving:
+                inset = (right - left) * 0.22
+                self.canvas.create_rectangle(left+inset, top+inset, right-inset, bottom-inset, fill="#2b3036",
+                                             outline="", tags=("timed-obstacle",))
+            else:
+                self.canvas.create_line(left, top, right, bottom, fill="#e6d2a8", width=2,
+                                        tags=("timed-obstacle",))
+        still_moving = moving and sim.time < obstacle.appears_at + obstacle.travel_s
+        if still_moving:
+            # Arrow ahead of the obstacle in its direction of travel.
+            vx, vy = obstacle.velocity
+            length = hypot(vx, vy)
+            ux, uy = vx / length, -vy / length
+            cx, cy = (left + right) / 2, (top + bottom) / 2
+            reach = (right - left) / 2 + 4
+            self.canvas.create_line(cx + ux * reach, cy + uy * reach, cx + ux * (reach + 0.45 * self.scale),
+                                    cy + uy * (reach + 0.45 * self.scale), fill=OBSTACLE, width=3,
+                                    arrow=tk.LAST, tags=("timed-obstacle",))
+
+    def draw_eye(self, sim, samples):
+        """What the robot knows: its sensor map, drawn in the empty top-left wall block."""
+        eye = self.eyes.get(id(sim))
+        block = self.top_left_block()
+        if not (self.realistic and self.show_eye) or eye is None or block is None:
+            return
+        canvas = self.canvas
+        width, height = self.scenario.width, self.scenario.height
+        x1, y1, x2, y2 = block
+        left, top = self.point(x1, y2)
+        right, bottom = self.point(x2, y1)
+        pad = max(5, 0.10 * self.scale)
+        caption = self.fonts["small"]
+        line = caption.metrics("linespace")
+        eye_scale = min((right - left - 2 * pad) / width, (bottom - top - 3 * pad - line) / height)
+        if eye_scale * width < 110:
+            return
+        eye_x, eye_y = left + pad, top + 2 * pad + line
+        canvas.create_rectangle(left + pad / 2, top + pad / 2, eye_x + width * eye_scale + pad / 2,
+                                eye_y + height * eye_scale + pad / 2, fill=EYE_FRAME, outline="#3a4148",
+                                tags=("eye",))
+        title = "Robotun gözü · yalnız sensör verisi"
+        if caption.measure(title) > width * eye_scale:
+            title = "Robotun gözü"
+        canvas.create_text(eye_x, top + pad, text=title, anchor="nw", fill=TEXT, font=caption, tags=("eye",))
+        photo = scene.ImageTk.PhotoImage(eye.image(width * eye_scale, height * eye_scale))
+        self.frame_images.append(photo)
+        canvas.create_image(eye_x, eye_y, image=photo, anchor="nw", tags=("eye",))
+        saved = self.map_x, self.map_y, self.scale
+        self.map_x, self.map_y, self.scale = eye_x, eye_y, eye_scale
+        try:
+            start = self.scenario.start
+            plan = [self.point(start.x, start.y), *(self.point(*point) for point in self.scenario.route)]
+            canvas.create_line(*(c for point in plan for c in point), fill=EYE_PLAN, width=1, tags=("eye",))
+            if len(samples) > 1:
+                trail = (self.point(row["x_m"], row["y_m"]) for row in samples)
+                canvas.create_line(*(c for point in trail for c in point), fill=EYE_TRAIL, width=2, tags=("eye",))
+            for reading in sim.scans:
+                for point in reading.endpoints[::3]:
+                    x, y = self.point(*point)
+                    canvas.create_rectangle(x-1, y-1, x+1, y+1, fill=EYE_SCAN, outline="", tags=("eye",))
+            robot = sketch.RobotSketch(canvas, self.point, sim.pose)
+            canvas.create_polygon(*robot.part(0.0, 0.0, 0.46, 0.38), fill=EYE_ROBOT, outline="#3a1414",
+                                  tags=("eye",))
+        finally:
+            self.map_x, self.map_y, self.scale = saved
+        canvas.tag_raise("contact")
+
     def lesson(self):
         if self.selected is None or not self.sim.done or self.card_hidden:
             return ""
-        return self.presets[self.selected].lesson
+        return self.preset_lesson(self.presets[self.selected])
+
+    def preset_lesson(self, preset):
+        """The takeaway written for the map the preset is shown on."""
+        return preset.lesson_for(self.map_layout)
 
     def draw_lesson(self, text):
         """'Ne görüyoruz?' box in the empty wall block at the top-left of the map."""
-        block = next(((x1, y1, x2, y2) for x1, y1, x2, y2 in self.scenario.obstacles
-                      if x1 == 0 and y2 == self.scenario.height), None)
+        block = self.top_left_block()
         if block is None:
             return
         x1, y1, x2, y2 = block
@@ -792,10 +1013,22 @@ class DemoView:
                                         tags=("lesson",))
         canvas.tag_lower(frame, title)
 
+    @staticmethod
+    def hit_by_obstacle(sim):
+        """True when a collision is with the timed obstacle rather than a wall."""
+        if sim.status != "collision" or sim.active_obstacle is None:
+            return False
+        x1, y1, x2, y2 = sim.active_obstacle
+        pose = sim.pose
+        gap = hypot(pose.x - min(max(pose.x, x1), x2), pose.y - min(max(pose.y, y1), y2))
+        return gap <= BODY_RADIUS + 0.05
+
     def race_result(self, run):
         """Result line under one comparison panel and its colour."""
         sim = run["sim"]
         parts = [f"{sim.time:.2f} s"]
+        if sim.waited:
+            parts.append(f"{sim.waited:.2f} s bekledi")
         if sim.energy is not None:
             readings = sim.energy.measurements()
             used = readings["motion_wh"] + readings["sensor_wh"] + readings["compute_wh"]
@@ -804,12 +1037,15 @@ class DemoView:
             parts.insert(0, f"{sim.deliveries} teslimat")
         figures = "  ·  ".join(parts).replace(".", ",")
         if not sim.done:
+            if sim.status == "yielding":
+                return "Yol veriyor", figures, LOAD
             return "Yolda", figures, MUTED
         if sim.trips > 1:
             # Task density: more deliveries first, then the shorter time.
             better = sum((other["sim"].deliveries, -other["sim"].time) > (sim.deliveries, -sim.time)
                          for other in self.race)
-            headline = {"needs_rear_sensor": "✗ Geri gidemedi", "collision": "✗ Köşeye sığmadı"}.get(
+            headline = {"needs_rear_sensor": "✗ Geri gidemedi",
+                        "collision": "✗ Engel çarptı" if self.hit_by_obstacle(sim) else "✗ Köşeye sığmadı"}.get(
                 sim.status, "Batarya bitti" if sim.status == "battery_depleted" else "✓ Tamam")
             return f"{better + 1}.  {headline}", figures, OBSTACLE if not sim.deliveries else ROBOT
         if sim.status == "delivered":
@@ -817,7 +1053,8 @@ class DemoView:
             rank = 1 + sum(other["sim"].status == "delivered" and other["sim"].time < sim.time
                            for other in self.race)
             return f"{rank}.  ✓ Teslim", figures, ROBOT
-        title = {"collision": "✗ Köşeye sığmadı", "battery_depleted": "✗ Batarya bitti",
+        title = {"collision": "✗ Engel çarptı" if self.hit_by_obstacle(sim) else "✗ Köşeye sığmadı",
+                 "battery_depleted": "✗ Batarya bitti",
                  "needs_rear_sensor": "✗ Geri gidemedi"}.get(
             sim.status, STATUSES[sim.status])
         return title, figures, OBSTACLE
@@ -871,10 +1108,7 @@ class DemoView:
             self.draw_map(axes=False, corridor_label=False, blind=False)
             self.draw_scans(sim)
             if sim.active_obstacle is not None:
-                x1, y1, x2, y2 = sim.active_obstacle
-                canvas.create_rectangle(*self.point(x1, y2), *self.point(x2, y1), fill=OBSTACLE,
-                                        outline=LOAD if sim.detecting_sensors else TEXT, width=2,
-                                        tags=("timed-obstacle",))
+                self.draw_timed_obstacle(sim)
             self.draw_route()
             self.draw_trail(samples, color)
             self.station(self.scenario.pickup, None, LOAD)
@@ -883,6 +1117,7 @@ class DemoView:
             if sim.status == "collision":
                 self.draw_contact(sim)
             self.draw_load(sim)
+            self.draw_eye(sim, samples)
             headline, figures, text_color = self.race_result(run)
             result_y = self.map_y + map_height + 10
             canvas.create_text(center, result_y, text=headline, fill=text_color, font=fonts["card_body"],
@@ -893,7 +1128,7 @@ class DemoView:
             if sim.energy is not None:
                 self.draw_panel_battery(sim, center - 14, result_y + foot + 8, min(map_width * 0.6, 220))
         done = self.finished()
-        lesson = self.presets[self.race_index].lesson
+        lesson = self.preset_lesson(self.presets[self.race_index])
         if done and lesson:
             canvas.create_text(available_width / 2, top + block - lesson_lines, text=f"Ne görüyoruz?  {lesson}",
                                fill=LOAD, font=fonts["card_body"], anchor="n", justify="center",
@@ -927,6 +1162,7 @@ class DemoView:
         canvas = self.canvas
         available_width = canvas.winfo_width() if canvas.winfo_ismapped() else int(canvas.cget("width"))
         available_height = canvas.winfo_height() if canvas.winfo_ismapped() else int(canvas.cget("height"))
+        self.frame_images = []
         if self.page is not None:
             getattr(pages, f"draw_{self.page}")(self, available_width, available_height)
             return
@@ -940,10 +1176,7 @@ class DemoView:
 
         self.draw_scans(self.sim)
         if self.sim.active_obstacle is not None:
-            x1, y1, x2, y2 = self.sim.active_obstacle
-            canvas.create_rectangle(*self.point(x1, y2), *self.point(x2, y1), fill=OBSTACLE,
-                                    outline=LOAD if self.sim.detecting_sensors else TEXT, width=2,
-                                    tags=("timed-obstacle",))
+            self.draw_timed_obstacle(self.sim)
 
         self.draw_route()
         if self.previous_run is not None:
@@ -972,13 +1205,15 @@ class DemoView:
             names = ", ".join(SENSOR_LABELS[key] for key in self.sim.detecting_sensors)
             detected_at = f"{self.sim.first_detection:.2f}".replace(".", ",")
             status += f" · {detected_at} s ({names})"
+            if self.sim.waited and self.sim.status != "yielding":
+                status += f" · {self.sim.waited:.2f} s yol verdi".replace(".", ",")
         elif self.sim.active_obstacle is not None and self.sim.sensors:
             status += " · Engel henüz algılanmadı"
         elif self.presets and not self.sim.steps and not self.playing and not self.sim.done:
             status = "Başlatmaya hazır"
         self.status.set(status)
         status_color = {
-            "delivered": ROBOT, "obstacle_detected": LOAD,
+            "delivered": ROBOT, "obstacle_detected": LOAD, "yielding": LOAD,
             "collision": OBSTACLE, "battery_depleted": OBSTACLE, "blocked": OBSTACLE,
             "needs_rear_sensor": OBSTACLE,
         }.get(self.sim.status, MUTED)
@@ -1002,6 +1237,8 @@ class DemoView:
         lesson = self.lesson()
         if lesson:
             self.draw_lesson(lesson)
+        else:
+            self.draw_eye(self.sim, self.samples)
         if self.sim.done and not self.card_hidden:
             self.draw_result_card()
 
@@ -1038,41 +1275,47 @@ class ConditionsDialog:
         self.drives = {label: drive for drive, label in DRIVE_LABELS.items()}
         self.layouts = {"Kapalı": None, **{label: key for key, label in RIG_LABELS.items()}}
         self.drive = self.choice(form, 1, "Sürüş modeli", tuple(self.drives), DRIVE_LABELS[conditions.drive])
-        self.width = self.field(form, 2, "Koridor genişliği (m)", conditions.width)
-        self.rig = self.choice(form, 3, "Sensör düzeni", tuple(self.layouts), RIG_LABELS.get(conditions.rig, "Kapalı"))
+        self.maps = {label: key for key, label in LAYOUT_LABELS.items()}
+        self.map = self.choice(form, 2, "Harita", tuple(self.maps), LAYOUT_LABELS[conditions.layout])
+        self.map.bind("<<ComboboxSelected>>", lambda _: self.move_default_obstacle())
+        self.layout_key = conditions.layout
+        self.width = self.field(form, 3, "Koridor genişliği (m)", conditions.width)
+        self.rig = self.choice(form, 4, "Sensör düzeni", tuple(self.layouts), RIG_LABELS.get(conditions.rig, "Kapalı"))
 
-        self.use_energy = self.checkbox(form, 4, "Yük ve batarya modelini kullan", conditions.payload_kg is not None)
-        self.payload = self.field(form, 5, "Yük (kg)", conditions.payload_kg or 0)
-        self.battery = self.field(form, 6, "Kullanılabilir batarya (mWh)", conditions.battery_wh * 1000)
+        self.use_energy = self.checkbox(form, 5, "Yük ve batarya modelini kullan", conditions.payload_kg is not None)
+        self.payload = self.field(form, 6, "Yük (kg)", conditions.payload_kg or 0)
+        self.battery = self.field(form, 7, "Kullanılabilir batarya (mWh)", conditions.battery_wh * 1000)
 
         # Report assumptions, folded away unless someone already changed them.
         self.advanced_open = bool(conditions.assumption_changes())
         self.advanced_toggle = tk.Label(form, bg=BACKGROUND, fg=MUTED, font=("Segoe UI", 10), cursor="hand2")
-        self.advanced_toggle.grid(row=7, column=0, columnspan=2, sticky="w", pady=(6, 0))
+        self.advanced_toggle.grid(row=8, column=0, columnspan=2, sticky="w", pady=(6, 0))
         self.advanced_toggle.bind("<Button-1>", lambda _: self.toggle_advanced())
-        self.idle_w = self.field(form, 8, "Taban güç (W)", conditions.idle_w)
-        self.sensor_w = self.field(form, 9, "Sensör başına güç (W)", conditions.sensor_w)
+        self.idle_w = self.field(form, 9, "Taban güç (W)", conditions.idle_w)
+        self.sensor_w = self.field(form, 10, "Sensör başına güç (W)", conditions.sensor_w)
         self.advanced_hint = tk.Label(
             form, text=(f"Rapor varsayımı: taban {DRIVE_IDLE_W:g} W, "
                         f"sensör başına {DEFAULT_SENSOR_W:g} W".replace(".", ",")
                         + ". Farklı değerle çıkan sonuç raporla doğrudan karşılaştırılamaz."),
             bg=BACKGROUND, fg=MUTED, font=("Segoe UI", 9), justify="left", wraplength=410)
-        self.advanced_hint.grid(row=10, column=0, columnspan=2, sticky="w", pady=(3, 0))
+        self.advanced_hint.grid(row=11, column=0, columnspan=2, sticky="w", pady=(3, 0))
 
-        obstacle = conditions.obstacle or DEFAULT_CORNER_OBSTACLE
+        obstacle = conditions.obstacle or DEFAULT_OBSTACLES[conditions.layout]
         x1, y1, x2, y2 = obstacle.bounds
-        self.use_obstacle = self.checkbox(form, 11, "Zamanlı engel ekle", conditions.obstacle is not None)
-        self.appears_at = self.field(form, 12, "Görünme zamanı (s)", obstacle.appears_at)
-        self.obstacle_x = self.field(form, 13, "Engel merkezi X (m)", (x1+x2)/2)
-        self.obstacle_y = self.field(form, 14, "Engel merkezi Y (m)", (y1+y2)/2)
-        tk.Label(form, text="X soldan, Y alttan ölçülür. Engel 0,30 × 0,30 m.", bg=BACKGROUND, fg=MUTED,
-                 font=("Segoe UI", 9)).grid(row=15, column=0, columnspan=2, sticky="w", pady=(3, 0))
+        self.use_obstacle = self.checkbox(form, 12, "Zamanlı engel ekle", conditions.obstacle is not None)
+        self.appears_at = self.field(form, 13, "Görünme zamanı (s)", obstacle.appears_at)
+        self.obstacle_x = self.field(form, 14, "Engel merkezi X (m)", (x1+x2)/2)
+        self.obstacle_y = self.field(form, 15, "Engel merkezi Y (m)", (y1+y2)/2)
+        tk.Label(form, text="X soldan, Y alttan ölçülür. Engel 0,30 × 0,30 m. T-kavşakta varsayılan engel\n"
+                 "sağ koldan 0,5 m/s ile kavşağın ortasına ilerler; yerini değiştirirseniz sabit durur.",
+                 justify="left", bg=BACKGROUND, fg=MUTED,
+                 font=("Segoe UI", 9)).grid(row=16, column=0, columnspan=2, sticky="w", pady=(3, 0))
 
         self.error = tk.StringVar()
         tk.Label(form, textvariable=self.error, bg=BACKGROUND, fg=OBSTACLE, font=("Segoe UI", 10),
-                 justify="left", wraplength=410).grid(row=16, column=0, columnspan=2, sticky="w", pady=(8, 0))
+                 justify="left", wraplength=410).grid(row=17, column=0, columnspan=2, sticky="w", pady=(8, 0))
         buttons = tk.Frame(form, bg=BACKGROUND)
-        buttons.grid(row=17, column=0, columnspan=2, sticky="e", pady=(8, 0))
+        buttons.grid(row=18, column=0, columnspan=2, sticky="e", pady=(8, 0))
         DemoView.button(buttons, "Vazgeç", window.destroy).pack(side="left", padx=(0, 8))
         self.apply_button = DemoView.button(buttons, "Uygula", self.apply)
         self.apply_button.configure(bg=SELECTED)
@@ -1139,6 +1382,27 @@ class ConditionsDialog:
         for entry in (self.appears_at, self.obstacle_x, self.obstacle_y):
             entry.configure(state="normal" if self.use_obstacle.get() else "disabled")
 
+    def move_default_obstacle(self):
+        """Keep an untouched default obstacle on the newly chosen map's corridor."""
+        layout = self.maps[self.map.get()]
+        old, new = DEFAULT_OBSTACLES[self.layout_key], DEFAULT_OBSTACLES[layout]
+        self.layout_key = layout
+        fields = ((self.appears_at, old.appears_at, new.appears_at),
+                  (self.obstacle_x, (old.bounds[0] + old.bounds[2]) / 2, (new.bounds[0] + new.bounds[2]) / 2),
+                  (self.obstacle_y, (old.bounds[1] + old.bounds[3]) / 2, (new.bounds[1] + new.bounds[3]) / 2))
+        try:
+            untouched = all(abs(self.number(entry, "") - before) < 1e-9 for entry, before, _ in fields)
+        except ValueError:
+            untouched = False
+        if not untouched:
+            return
+        for entry, _, after in fields:
+            state = entry.cget("state")
+            entry.configure(state="normal")
+            entry.delete(0, "end")
+            entry.insert(0, f"{after:g}".replace(".", ","))
+            entry.configure(state=state)
+
     @staticmethod
     def number(field, label):
         try:
@@ -1162,8 +1426,13 @@ class ConditionsDialog:
                 x = self.number(self.obstacle_x, "Engel merkezi X")
                 y = self.number(self.obstacle_y, "Engel merkezi Y")
                 obstacle = TimedObstacle((x-0.15, y-0.15, x+0.15, y+0.15), time)
+                default = DEFAULT_OBSTACLES[self.maps[self.map.get()]]
+                dx, dy = (default.bounds[0] + default.bounds[2]) / 2, (default.bounds[1] + default.bounds[3]) / 2
+                if abs(x - dx) < 1e-9 and abs(y - dy) < 1e-9 and abs(time - default.appears_at) < 1e-9:
+                    obstacle = default  # Untouched default keeps its motion.
             settings = Conditions(self.drives[self.drive.get()], width, self.layouts[self.rig.get()],
-                                  obstacle, payload, battery, idle_w, sensor_w)
+                                  obstacle, payload, battery, idle_w, sensor_w,
+                                  layout=self.maps[self.map.get()])
             self.result = settings, settings.create()
         except ValueError as error:
             self.error.set(str(error))

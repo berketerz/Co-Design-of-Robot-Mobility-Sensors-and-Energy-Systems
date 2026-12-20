@@ -3,7 +3,7 @@ from math import isfinite
 
 from src.energy import DEFAULT_BATTERY_WH, DRIVE_IDLE_W, EnergyBudget
 from src.robot import AckermannDrive, DifferentialDrive, MecanumDrive
-from src.scenario import DEFAULT_CORNER_OBSTACLE, TimedObstacle, corner
+from src.scenario import DEFAULT_CORNER_OBSTACLE, DEFAULT_OBSTACLES, LAYOUTS, TimedObstacle
 from src.sensors import DEFAULT_SENSOR_W, RIGS
 from src.simulator import SIMULATION_LIMIT_S, Simulation, collides
 
@@ -21,6 +21,15 @@ class Conditions:
     sensor_w: float = DEFAULT_SENSOR_W
     # Deliveries in a row; the robot shuttles back to the pickup station between them.
     trips: int = 1
+    # Facility map: "corner" (one left turn), "s_corridor" (left, then right) or "t_junction".
+    layout: str = "corner"
+
+    def on_layout(self, layout: str) -> "Conditions":
+        """The same conditions on another map; the default obstacle moves to that map's default spot."""
+        obstacle = self.obstacle
+        if obstacle is not None and obstacle in DEFAULT_OBSTACLES.values():
+            obstacle = DEFAULT_OBSTACLES[layout]
+        return replace(self, layout=layout, obstacle=obstacle)
 
     def assumption_changes(self) -> list[str]:
         """Energy assumptions that differ from the report, as short labels."""
@@ -36,7 +45,9 @@ class Conditions:
     def create(self) -> Simulation:
         if not isfinite(self.sensor_w) or self.sensor_w < 0:
             raise ValueError("Sensör gücü sonlu ve sıfır veya daha büyük olmalı (W).")
-        scenario = corner(self.width)
+        if self.layout not in LAYOUTS:
+            raise ValueError(f"Bilinmeyen harita: {self.layout}")
+        scenario = LAYOUTS[self.layout](self.width)
         if self.obstacle is not None:
             x1, y1, x2, y2 = self.obstacle.bounds
             time = self.obstacle.appears_at
@@ -77,6 +88,12 @@ class Preset:
     # Two or more runs shown side by side and started together.
     panels: tuple[Panel, ...] = ()
     heading: str = ""
+    # Takeaways for the same panels on the S-corridor and T-junction maps.
+    s_lesson: str = ""
+    t_lesson: str = ""
+
+    def lesson_for(self, layout: str) -> str:
+        return {"corner": self.lesson, "s_corridor": self.s_lesson, "t_junction": self.t_lesson}[layout]
 
 
 def drive_panels(width: float, payload_kg: float, battery_wh: float = DEFAULT_BATTERY_WH, *,
@@ -111,29 +128,56 @@ PRESETS = (
     Preset("Dar koridor · 0,75 m", "Üç sürüş birlikte", NARROW[1].conditions,
            "Dar koridorda Mecanum yana kayarak en hızlısı (16,15 s), diferansiyel yerinde dönerek ikinci "
            "(17,05 s). Ackermann'ın dönüş yayı köşeye sığmıyor: 8,90 s'de duruyor.",
-           NARROW, "Dar koridor · Üç sürüş · 0,75 m · Yüksüz"),
+           NARROW, "Dar koridor · Üç sürüş · 0,75 m · Yüksüz",
+           s_lesson=("S-koridorda da 0,75 m Ackermann'a yetmiyor: ilk köşede 7,70 s'de duruyor. Mecanum yine en "
+                     "hızlısı (21,45 s), iki kez yerinde dönen diferansiyel 23,25 s."),
+           t_lesson=("T-kavşakta sonuç tek köşedekiyle aynı: Ackermann 0,75 m'de iç köşeye sürtüp 8,90 s'de "
+                     "duruyor; açık sağ kol dönüş yayına yer açmıyor. Mecanum 15,25 s, diferansiyel 16,15 s.")),
     Preset("Geniş koridor · 1,00 m", "Üç sürüş birlikte", WIDE[1].conditions,
            "Koridor 1,00 m olunca kazanan değişiyor: köşede durmadan dönen Ackermann hem en hızlısı "
            "(14,80 s) hem de en az enerjiyi harcayan (47,92 mWh).",
-           WIDE, "Geniş koridor · Üç sürüş · 1,00 m · Yüksüz"),
+           WIDE, "Geniş koridor · Üç sürüş · 1,00 m · Yüksüz",
+           s_lesson=("1,00 m'de Ackermann iki köşeyi de durmadan dönüyor: yine en hızlı (18,60 s) ve en az "
+                     "enerjiyi harcayan robot (61,17 mWh)."),
+           t_lesson=("1,00 m'de Ackermann yine en hızlı (13,90 s) ve en az enerjiyi harcayan robot (45,10 mWh).")),
     Preset("Ağır yük · 25 kg", "Üç sürüş · 1,00 m · 120 mWh", HEAVY[0].conditions,
            "2. sahneye göre yalnız yük değişti. Üç robot da teslim ediyor. Ackermann en az enerji "
            "harcıyor (79,33 mWh) ve tek tahrik motorunda en yüksek tepe torku istiyor (4,21 N·m).",
-           HEAVY, "Ağır yük · Üç sürüş · 1,00 m · 25 kg · 120 mWh"),
+           HEAVY, "Ağır yük · Üç sürüş · 1,00 m · 25 kg · 120 mWh",
+           s_lesson=("Uzun rotada 25 kg ve 120 mWh yalnız Ackermann'a yetiyor (103,36 mWh, 25,30 s). Diferansiyel "
+                     "ve Mecanum yolda bataryasını bitiriyor: tek köşedeki sonuç burada değişiyor."),
+           t_lesson=("Kısa rotada 25 kg ile üç robot da teslim ediyor. Ackermann en az enerjiyi harcıyor (73,93 "
+                     "mWh) ve en yüksek tepe torku istiyor (4,21 N·m).")),
     Preset("Sensör yerleşimi", "Diferansiyel · 1,00 m · Engel", PLACEMENT[1].conditions,
            "Engel 6,50 s'de çıkıyor. Yan sensör onu 8,00 s'de, tek ön sensör ancak köşeyi dönünce "
            "10,15 s'de görüyor: 2,15 s daha erken algılama.",
-           PLACEMENT, "Sensör yerleşimi · Diferansiyel · 1,00 m · Zamanlı engel"),
+           PLACEMENT, "Sensör yerleşimi · Diferansiyel · 1,00 m · Zamanlı engel",
+           s_lesson=("Engel 9,00 s'de ikinci köşenin ardında çıkıyor. Bu kez onu sağ sensör 14,40 s'de görüyor; "
+                     "tek ön sensör ancak 16,50 s'de: 2,10 s daha erken algılama."),
+           t_lesson=("Sağ koldan bir araba 6,00 s'de çıkıp kavşaktan geçiyor. Sağ sensörlü robot onu 8,05 s'de "
+                     "görüp yol veriyor, araba geçince devam ediyor ve 25,00 s'de teslim ediyor (7,75 s "
+                     "bekleme). Tek ön sensör yandan geleni görmüyor: araba 9,95 s'de robota çarpıyor.")),
     Preset("Sensörün enerji bedeli", "Mecanum · 10 kg · 100 mWh", SENSOR_COST[1].conditions,
            "Aynı Mecanum, aynı 10 kg: yalnız ön sensörle teslim ediyor (18,30 s, 96,27 mWh). "
            "Yan sensörler ve işlemcileri 4 W daha çekiyor; batarya 15,60 s'de bitiyor.",
-           SENSOR_COST, "Sensörün enerji bedeli · Mecanum · 1,00 m · 10 kg · 100 mWh"),
+           SENSOR_COST, "Sensörün enerji bedeli · Mecanum · 1,00 m · 10 kg · 100 mWh",
+           s_lesson=("Uzun rotada 100 mWh iki düzene de yetmiyor. Yalnız ön sensörlü robot 18,90 s, yan sensörlü "
+                     "olan 15,45 s gidebiliyor: sensörlerin fazladan gücü menzili 3,45 s kısaltıyor."),
+           t_lesson=("Yalnız ön sensörlü Mecanum teslim ediyor (17,20 s, 89,69 mWh). Yan sensörler ve "
+                     "işlemcileriyle batarya 15,60 s'de bitiyor.")),
     Preset("Arka sensör · Ackermann", "0,75 m · Geri manevra", REVERSING[1].conditions,
            "Arka sensörü olmayan Ackermann geri gidemez ve 8,90 s'de köşede duruyor. Arka sensörle "
            "4 kez yön değiştirerek dönüyor ve 23,90 s'de teslim ediyor.",
-           REVERSING, "Arka sensör · Ackermann · 0,75 m · Yüksüz"),
+           REVERSING, "Arka sensör · Ackermann · 0,75 m · Yüksüz",
+           s_lesson=("Arka sensörsüz Ackermann ilk köşede 7,70 s'de duruyor. Arka sensörle iki köşede de geri "
+                     "manevra yapıyor ama 7 yön değişikliğinden sonra batarya 28,65 s'de bitiyor."),
+           t_lesson=("Arka sensörsüz Ackermann 8,90 s'de duruyor. Arka sensörlü robot geri giderken açık sağ "
+                     "kola sarkıyor; yine 4 kez yön değiştirip 23,75 s'de teslim ediyor (tek köşede 23,90 s).")),
     Preset("Görev yoğunluğu · 2 tur", "Üç sürüş · 1,00 m · Arka sensör", SHUTTLE[1].conditions,
            "İki teslimatta Ackermann dönmeden geri giderek öne geçiyor (42,85 s). Mecanum 47,35 s, "
            "yerinde dönen diferansiyel 54,40 s.",
-           SHUTTLE, "Görev yoğunluğu · 2 tur · 1,00 m · 10 kg · Ön + arka sensör"),
+           SHUTTLE, "Görev yoğunluğu · 2 tur · 1,00 m · 10 kg · Ön + arka sensör",
+           s_lesson=("İki tur S-koridorda 300 mWh'yi zorluyor: iki teslimatı yalnız Ackermann bitiriyor (56,40 s)."
+                     " Diferansiyel ve Mecanum birer teslimattan sonra bataryasız kalıyor."),
+           t_lesson=("İki turda Ackermann önde (40,65 s); Mecanum 44,25 s, yerinde dönen diferansiyel 51,30 s.")),
 )

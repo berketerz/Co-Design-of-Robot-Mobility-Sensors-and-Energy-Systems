@@ -42,7 +42,7 @@ class RobotSketch:
             points.extend(self.world(u + du * a_cos - dv * a_sin, v + du * a_sin + dv * a_cos))
         return points
 
-    def draw(self, drive, color, edge, background, steering=0.0):
+    def draw(self, drive, color, edge, background, steering=0.0, arrow="#eef5f8", dome=None):
         canvas = self.canvas
         body = blend(color, background, 0.35)
         if isinstance(drive, DifferentialDrive):
@@ -67,8 +67,14 @@ class RobotSketch:
                     canvas.create_line(*self.world(u + offset - 0.02, v - slope * 0.02),
                                        *self.world(u + offset + 0.02, v + slope * 0.02),
                                        fill=background, width=2)
+        if dome is not None:
+            # LiDAR dome on top of the shell, used by the realistic view.
+            x, y = self.world(-0.04, 0.0)
+            radius = abs(self.world(0.05, 0.0)[0] - self.world(0.0, 0.0)[0]) or 1
+            radius = max(radius, abs(self.world(0.05, 0.0)[1] - self.world(0.0, 0.0)[1]))
+            canvas.create_oval(x - radius, y - radius, x + radius, y + radius, fill="#2b3036", outline=dome, width=2)
         tip = self.world(0.20, 0.0)
-        canvas.create_line(*self.world(-0.06, 0.0), *tip, fill="#eef5f8", width=3, arrow="last")
+        canvas.create_line(*self.world(-0.06 if dome is None else 0.02, 0.0), *tip, fill=arrow, width=3, arrow="last")
 
 
 def hatch(canvas, left, top, right, bottom, spacing, color):

@@ -54,6 +54,18 @@ FINDINGS = (
      "tasarım süre, enerji, maliyet ve kör açıda sınırda. 540 koşunun 272'si teslimatla bitti."),
 )
 
+# Short "how to read it" notes under the analysis pages, so nobody forgets the point while presenting.
+NOTES = {
+    "pareto": ("Nasıl okunur? Her nokta teslim eden bir koşu; renk sürüşü, şekil sensör düzenini gösterir. "
+               "Sola gittikçe daha hızlı, aşağı indikçe daha az enerji. Dolu işaretler Pareto sınırındadır: "
+               "aynı koridor ve yükte onu hem süre hem enerjide geçen başka tasarım yoktur. Sınırda birden çok "
+               "tasarım varsa tek bir en iyi robot yoktur; hız ile enerji arasında seçim yapmak gerekir."),
+    "matrix": ("Nasıl okunur? Her hücre 120 mWh bataryayla yapılan bir koşu. Satırda sürüş ve sensör düzeni, "
+               "sütunda koridor genişliği ve yük var. Sayı teslim süresidir; ✗ köşeye sığmadı, ⚡ batarya bitti. "
+               "Çerçeveli hücre sütunun en hızlısıdır: dar koridorda Mecanum, ağır yükte diferansiyel, geniş "
+               "koridorda Ackermann kazanıyor. En iyi tasarım koridora ve yüke bağlı."),
+}
+
 CONCLUSION = "Tek bir en iyi robot yok: koridor, yük, sensör ve batarya seçimi kazananı değiştiriyor."
 
 
@@ -127,9 +139,18 @@ def marker(canvas, shape, x, y, size, color, filled, background):
                               fill=fill, outline=color, width=2)
 
 
+def draw_note(view, key, width, height, margin):
+    """Write the page's note along the bottom edge; returns the height it takes."""
+    item = view.canvas.create_text(margin, height - margin, text=NOTES[key], anchor="sw",
+                                   width=width - 2 * margin, fill=view.palette["load"], font=view.fonts["small"])
+    x1, y1, x2, y2 = view.canvas.bbox(item)
+    return y2 - y1 + 12
+
+
 def draw_pareto(view, width, height):
     canvas, fonts, palette = view.canvas, view.fonts, view.palette
     canvas.delete("all")
+    height -= draw_note(view, "pareto", width, height, max(14, width * 0.02))
     if view.pareto is None:
         view.pareto = load_pareto()
     groups, widths, loads, total, delivered = view.pareto
@@ -229,6 +250,7 @@ def number(value):
 def draw_matrix(view, width, height):
     canvas, fonts, palette = view.canvas, view.fonts, view.palette
     canvas.delete("all")
+    height -= draw_note(view, "matrix", width, height, max(16, width * 0.025))
     if view.matrix is None:
         view.matrix = load_matrix()
     cells, widths, loads, blocked = view.matrix

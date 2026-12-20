@@ -4,6 +4,7 @@ from dataclasses import replace
 
 from simulation.showcase import PRESETS, Conditions
 from src.robot import AckermannDrive
+from src.simulator import BODY_RADIUS
 from src.scenario import TimedObstacle
 
 
@@ -93,6 +94,120 @@ class ShowcaseTests(unittest.TestCase):
                     known.add(f"{sim.energy.peak_torque_nm:.2f}".replace(".", ","))
             quoted = set(re.findall(r"(\d+(?:,\d+)?) ?(?:s|mWh|W|N·m)\b", preset.lesson))
             self.assertLessEqual(quoted - known - given.get(index, set()), set(), preset.label)
+
+    def run_preset_on_s(self, preset):
+        return self.run_preset_on(preset, "s_corridor")
+
+    def run_preset_on(self, preset, layout):
+        return [self.run_to_end(panel.conditions.on_layout(layout)) for panel in preset.panels]
+
+    def test_presets_on_t_junction_end_as_presented(self):
+        expected = (
+            [("delivered", 16.15), ("collision", 8.90), ("delivered", 15.25)],
+            [("delivered", 16.15), ("delivered", 13.90), ("delivered", 15.25)],
+            [("delivered", 21.15), ("delivered", 18.55), ("delivered", 19.80)],
+            [("collision", 9.95), ("delivered", 25.00)],
+            [("delivered", 17.20), ("battery_depleted", 15.60)],
+            [("collision", 8.90), ("delivered", 23.75)],
+            [("delivered", 51.30), ("delivered", 40.65), ("delivered", 44.25)],
+        )
+        for preset, outcome in zip(PRESETS, expected, strict=True):
+            runs = self.run_preset_on(preset, "t_junction")
+            self.assertEqual([(sim.status, round(sim.time, 2)) for sim in runs], outcome, preset.label)
+
+    def test_t_lesson_figures_come_from_the_runs(self):
+        given = {3: {"6,00"}, 5: {"23,90"}}
+        for index, preset in enumerate(PRESETS):
+            self.assertTrue(preset.t_lesson, preset.label)
+            runs = self.run_preset_on(preset, "t_junction")
+            known = {f"{value:.2f}".replace(".", ",") for sim in runs
+                     for value in (sim.time, sim.waited, sim.first_detection or 0.0)}
+            for sim in runs:
+                if sim.energy is not None:
+                    used = sim.energy.measurements()
+                    total = used["motion_wh"] + used["sensor_wh"] + used["compute_wh"]
+                    known.add(f"{total * 1000:.2f}".replace(".", ","))
+                    known.add(f"{sim.energy.peak_torque_nm:.2f}".replace(".", ","))
+            quoted = set(re.findall(r"(\d+(?:,\d+)?) ?(?:s|mWh|W|N·m)\b", preset.t_lesson))
+            self.assertLessEqual(quoted - known - given.get(index, set()), set(), preset.label)
+
+    def test_t_junction_cross_traffic_needs_the_right_sensor(self):
+        front, sides = self.run_preset_on(PRESETS[3], "t_junction")
+        self.assertEqual(sides.detecting_sensors, ("right",))
+        self.assertAlmostEqual(sides.first_detection, 8.05)
+        self.assertAlmostEqual(sides.waited, 7.75)
+        self.assertEqual(front.status, "collision")
+        self.assertEqual(front.first_detection, None, "ön sensör yandan gelen arabayı görmemeli")
+        # The cart was still rolling when it reached the robot, and it hit the robot's flank.
+        obstacle = front.scenario.timed_obstacle
+        self.assertLess(front.time, obstacle.appears_at + obstacle.travel_s)
+        x1, y1, x2, y2 = front.active_obstacle
+        self.assertLess(y2, front.pose.y)
+
+    def test_robot_gives_way_and_moves_on_after_the_cart(self):
+        settings = PRESETS[3].panels[1].conditions.on_layout("t_junction")
+        sim = settings.create()
+        events = []
+        while not sim.done:
+            sim.step()
+            if sim.event in ("yielding", "resume"):
+                events.append(sim.event)
+            if sim.status == "yielding":
+                self.assertIsNotNone(sim.active_obstacle, "robot yalnız araba haritadayken beklemeli")
+        self.assertEqual(sim.status, "delivered")
+        self.assertEqual(events[0], "yielding")
+        self.assertEqual(events.count("yielding"), events.count("resume"))
+        # Giving way kept it clear of the cart all the way to the delivery station.
+        self.assertEqual(sim.deliveries, 1)
+
+    def test_t_junction_reversing_swings_into_the_open_arm(self):
+        sim = PRESETS[5].panels[1].conditions.on_layout("t_junction").create()
+        lowest = sim.pose.y
+        while not sim.done:
+            sim.step()
+            lowest = min(lowest, sim.pose.y)
+        self.assertEqual(sim.reversals, 4)
+        self.assertLess(lowest - BODY_RADIUS, 3.4 - 0.375, "gövde açık kola girmeli")
+
+    def test_presets_on_s_corridor_end_as_presented(self):
+        expected = (
+            [("delivered", 23.25), ("collision", 7.70), ("delivered", 21.45)],
+            [("delivered", 23.25), ("delivered", 18.60), ("delivered", 21.45)],
+            [("battery_depleted", 29.70), ("delivered", 25.30), ("battery_depleted", 24.00)],
+            [("obstacle_detected", 16.50), ("obstacle_detected", 14.40)],
+            [("battery_depleted", 18.90), ("battery_depleted", 15.45)],
+            [("collision", 7.70), ("battery_depleted", 28.65)],
+            [("battery_depleted", 61.60), ("delivered", 56.40), ("battery_depleted", 53.25)],
+        )
+        for preset, outcome in zip(PRESETS, expected, strict=True):
+            runs = self.run_preset_on_s(preset)
+            self.assertEqual([(sim.status, round(sim.time, 2)) for sim in runs], outcome, preset.label)
+
+    def test_s_lesson_figures_come_from_the_runs(self):
+        given = {2: {"120"}, 3: {"9,00", "2,10"}, 4: {"100", "3,45"}, 5: {"7"}, 6: {"300"}}
+        for index, preset in enumerate(PRESETS):
+            self.assertTrue(preset.s_lesson, preset.label)
+            runs = self.run_preset_on_s(preset)
+            known = {f"{sim.time:.2f}".replace(".", ",") for sim in runs}
+            for sim in runs:
+                if sim.energy is not None:
+                    used = sim.energy.measurements()
+                    total = used["motion_wh"] + used["sensor_wh"] + used["compute_wh"]
+                    known.add(f"{total * 1000:.2f}".replace(".", ","))
+            quoted = set(re.findall(r"(\d+(?:,\d+)?) ?(?:s|mWh|W|N·m)\b", preset.s_lesson))
+            self.assertLessEqual(quoted - known - given.get(index, set()), set(), preset.label)
+
+    def test_s_corridor_sensor_scene_is_won_by_the_right_sensor(self):
+        front, sides = self.run_preset_on_s(PRESETS[3])
+        self.assertEqual(sides.detecting_sensors, ("right",))
+        self.assertAlmostEqual(front.first_detection - sides.first_detection, 2.10)
+
+    def test_layout_switch_moves_only_the_default_obstacle(self):
+        placed = Conditions(AckermannDrive, 1.0, obstacle=TimedObstacle((2.0, 2.2, 2.3, 2.5), 3.0))
+        self.assertEqual(placed.on_layout("s_corridor").obstacle, placed.obstacle)
+        default = PRESETS[3].conditions.on_layout("s_corridor")
+        self.assertEqual(default.obstacle.appears_at, 9.0)
+        self.assertEqual(default.on_layout("corner"), PRESETS[3].conditions)
 
     def test_heavy_preset_changes_only_payload_compared_with_wide_preset(self):
         unloaded = PRESETS[1].panels

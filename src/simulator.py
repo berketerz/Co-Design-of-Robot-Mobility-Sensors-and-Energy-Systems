@@ -12,6 +12,8 @@ DT = 0.05
 SIMULATION_LIMIT_S = 60.0
 BODY_RADIUS = 0.28
 MAX_SPEED = 0.7
+# A robot that gave way moves on once its sensors have been clear of the traffic for this long.
+YIELD_CLEAR_S = 1.0
 # Linear acceleration and braking limit. Robots stop at stations and wherever they change direction.
 ACCELERATION = 0.5
 # Steering swings at this rate while an Ackermann robot stands between manoeuvre moves.
@@ -19,6 +21,8 @@ STEER_RATE = radians(60)
 # Planned manoeuvres keep this much clearance on top of the footprint.
 MANEUVER_MARGIN = 0.02
 MANEUVER_STEP = 0.01
+# Where a multi-point turn may start, relative to the corner along the incoming leg (m), in order of preference.
+TURN_SHIFTS = (0.0, *(sign * step / 20 for step in range(1, 11) for sign in (1, -1)))
 TOLERANCE = 1e-8
 STOPPED_WHEELS = (0.0, 0.0, 0.0, 0.0)
 TERMINAL = {
@@ -61,6 +65,10 @@ class Simulation:
     deliveries: int = field(init=False, default=0)
     carrying: bool = field(init=False, default=False)
     reversals: int = field(init=False, default=0)
+    # Seconds spent standing still to let moving traffic pass.
+    waited: float = field(init=False, default=0.0)
+    _resume_status: str = field(init=False, default="")
+    _clear_for: float = field(init=False, default=0.0)
     _waypoints: tuple[tuple[Point, str], ...] = field(init=False, default=())
     _moves: tuple[Move, ...] = field(init=False, default=())
     _leg_distance: float = field(init=False, default=0.0)
@@ -99,19 +107,39 @@ class Simulation:
             plan += back + outbound[1:]
         return tuple(plan)
 
+    def legs(self) -> list[tuple[float, float, float]]:
+        """Route legs as (unit x, unit y, length); Ackermann plans need straight, axis-aligned legs."""
+        points = ((self.scenario.start.x, self.scenario.start.y), *self.scenario.route)
+        legs = []
+        for (ax, ay), (bx, by) in zip(points, points[1:]):
+            length = hypot(bx - ax, by - ay)
+            if length <= TOLERANCE or min(abs(bx - ax), abs(by - ay)) > TOLERANCE:
+                raise ValueError("Ackermann modeli yalnız 90 derecelik köşelerden oluşan rotaları kullanır.")
+            legs.append(((bx - ax) / length, (by - ay) / length, length))
+        approach, *route_legs = legs
+        if approach[:2] != route_legs[0][:2]:
+            raise ValueError("Ackermann başlangıcı ilk koridorla aynı doğrultuda olmalı.")
+        return legs
+
+    @staticmethod
+    def turn_sign(before: tuple[float, float, float], after: tuple[float, float, float]) -> int:
+        """+1 for a left turn, -1 for a right turn between two legs."""
+        cross = before[0] * after[1] - before[1] * after[0]
+        if abs(cross) < 0.5:
+            raise ValueError("Ackermann rotasında her köşe 90 derece olmalı.")
+        return 1 if cross > 0 else -1
+
     def ackermann_plan(self, drive: AckermannDrive) -> tuple[Move, ...]:
-        if self.scenario.name != "corner":
-            raise ValueError("Ackermann modeli 90 derecelik corner senaryosunu kullanır.")
-        pickup_x, _ = self.scenario.pickup
-        corner_x, corner_y = self.scenario.route[1]
-        _, delivery_y = self.scenario.delivery
+        approach_leg, *legs = self.legs()
         radius = drive.min_turn_radius
-        approach = Move(pickup_x - self.pose.x, event="pickup")
-        outbound = [
-            Move(corner_x - pickup_x - radius),
-            Move(pi * radius / 2, drive.max_steering),
-            Move(delivery_y - corner_y - radius, event="delivery"),
-        ]
+        approach = Move(approach_leg[2], event="pickup")
+        outbound = []
+        for index, leg in enumerate(legs):
+            length = leg[2] - radius * (index > 0) - radius * (index < len(legs) - 1)
+            outbound.append(Move(length, event="delivery" if index == len(legs) - 1 else ""))
+            if index < len(legs) - 1:
+                sign = self.turn_sign(leg, legs[index + 1])
+                outbound.append(Move(pi * radius / 2, sign * drive.max_steering))
         if any(move.length <= 0 for move in (approach, *outbound)):
             raise ValueError("İstasyonlar ile köşe arasında Ackermann dönüşü için yer yok.")
         if sees_behind(self.sensors) and not self.arc_fits(drive, outbound):
@@ -124,7 +152,8 @@ class Simulation:
         return finish_plan(plan)
 
     def arc_fits(self, drive: AckermannDrive, moves: list[Move]) -> bool:
-        pose = Pose(self.scenario.pickup[0], self.scenario.pickup[1])
+        ux, uy, _ = self.legs()[1]
+        pose = Pose(self.scenario.pickup[0], self.scenario.pickup[1], atan2(uy, ux))
         for move in moves:
             travelled = 0.0
             while travelled < move.length - TOLERANCE:
@@ -136,21 +165,67 @@ class Simulation:
         return True
 
     def multi_point_turn(self, drive: AckermannDrive) -> list[Move] | None:
-        """Forward-left and reverse-right arcs at the corner until the robot faces the new corridor."""
-        pickup_x, _ = self.scenario.pickup
-        corner_x, corner_y = self.scenario.route[1]
-        _, delivery_y = self.scenario.delivery
+        """At every corner: drive to it, then forward and reverse arcs until the robot faces the next leg.
+
+        The arcs leave the robot off the next leg's centre line. When that offset would scrape a wall on
+        the way out, the robot stops a little before or after the corner instead and turns from there.
+        """
+        _, *legs = self.legs()
+        route = self.scenario.route
+        clearance = BODY_RADIUS + MANEUVER_MARGIN
+        pose = Pose(route[0][0], route[0][1], atan2(legs[0][1], legs[0][0]))
+        moves = []
+        for index, leg in enumerate(legs):
+            ux, uy, _ = leg
+            target_x, target_y = route[index + 1]
+            if index == len(legs) - 1:
+                along = (target_x - pose.x) * ux + (target_y - pose.y) * uy
+                end = Pose(target_x if ux else pose.x, target_y if uy else pose.y, pose.heading)
+                if along <= 0 or collides(self.scenario, pose, end, clearance):
+                    return None
+                moves.append(Move(along, event="delivery"))
+                return moves
+            following = legs[index + 1]
+            next_x, next_y = route[index + 2]
+            for shift in TURN_SHIFTS:
+                stop_x, stop_y = target_x - shift * ux, target_y - shift * uy
+                along = (stop_x - pose.x) * ux + (stop_y - pose.y) * uy
+                corner = Pose(stop_x if ux else pose.x, stop_y if uy else pose.y, pose.heading)
+                if along <= 0 or collides(self.scenario, pose, corner, clearance):
+                    continue
+                turned = self.turn_on_the_spot(drive, corner, self.turn_sign(leg, following),
+                                               atan2(following[1], following[0]))
+                if turned is None:
+                    continue
+                arcs, facing = turned
+                ahead = Pose(next_x if following[0] else facing.x, next_y if following[1] else facing.y,
+                             facing.heading)
+                if collides(self.scenario, facing, ahead, clearance):
+                    continue
+                moves += [Move(along, stop=True), *arcs]
+                pose = facing
+                break
+            else:
+                return None
+        return moves
+
+    def turn_on_the_spot(self, drive: AckermannDrive, pose: Pose, sign: int,
+                         target: float) -> tuple[list[Move], Pose] | None:
+        """Alternate full-lock forward and reverse arcs until the heading reaches target."""
         radius = drive.min_turn_radius
         clearance = BODY_RADIUS + MANEUVER_MARGIN
-        pose = Pose(corner_x, corner_y, 0.0)
-        moves = [Move(corner_x - pickup_x, stop=True)]
+        moves = []
         direction = 1
         for _ in range(60):
-            remaining = pi / 2 - pose.heading
+            remaining = sign * (target - pose.heading)
+            if remaining < -pi:
+                remaining += 2 * pi
+            elif remaining > pi:
+                remaining -= 2 * pi
             if remaining <= TOLERANCE:
-                break
+                return moves, pose
             limit, length = radius * remaining, 0.0
-            steering = direction * drive.max_steering
+            steering = sign * direction * drive.max_steering
             while length < limit - TOLERANCE:
                 step = min(MANEUVER_STEP, limit - length)
                 candidate = drive.advance(pose, direction * step, steering, 1.0)
@@ -162,13 +237,7 @@ class Simulation:
                 return None
             moves.append(Move(length, steering, direction))
             direction = -direction
-        else:
-            return None
-        end = Pose(pose.x, delivery_y, pose.heading)
-        if delivery_y <= pose.y or collides(self.scenario, pose, end, clearance):
-            return None
-        moves.append(Move(delivery_y - pose.y, event="delivery"))
-        return moves
+        return None
 
     # Stepping -----------------------------------------------------------------
 
@@ -211,7 +280,11 @@ class Simulation:
     def active_obstacle(self) -> Rectangle | None:
         obstacle = self.scenario.timed_obstacle
         if obstacle is not None and self.time >= obstacle.appears_at:
-            return obstacle.bounds
+            x1, y1, x2, y2 = obstacle.bounds_at(self.time)
+            # Moving traffic that has driven off the map is gone.
+            if x2 <= 0 or y2 <= 0 or x1 >= self.scenario.width or y1 >= self.scenario.height:
+                return None
+            return x1, y1, x2, y2
         return None
 
     def step(self) -> None:
@@ -224,6 +297,9 @@ class Simulation:
                 self.stop("timeout")
             return
 
+        if self.status == "yielding":
+            self.step_yielding()
+            return
         if isinstance(self.drive, AckermannDrive):
             self.step_ackermann(self.drive)
         else:
@@ -231,18 +307,46 @@ class Simulation:
         if self.status != "battery_depleted":
             self.update_sensors()
 
+    def step_yielding(self) -> None:
+        """Stand still while moving traffic is in view; move on once no sensor sees it."""
+        if not self.pay_motion(self.pose, 0.0, 0.0):
+            return
+        self.waited += DT
+        if collides(self.scenario, self.pose, self.pose, extra=self.active_obstacle):
+            self.stop("collision")
+            return
+        self.update_sensors()
+        if self.status != "yielding":
+            return
+        if any(reading.sees_obstacle for reading in self.scans):
+            self._clear_for = 0.0
+        else:
+            self._clear_for += DT
+            if self._clear_for >= YIELD_CLEAR_S - TOLERANCE:
+                self.status, self.event = self._resume_status, "resume"
+
     def update_sensors(self) -> None:
         if not self.sensors or (not self.capture_scans and self.scenario.timed_obstacle is None):
             return
         obstacle = self.active_obstacle
         self.scans = tuple(scan(sensor, self.pose, self.scenario, obstacle) for sensor in self.sensors)
+        seen = tuple(reading.sensor.name for reading in self.scans if reading.sees_obstacle)
+        if not seen or self.done:
+            return
         if self.first_detection is None:
-            seen = tuple(reading.sensor.name for reading in self.scans if reading.sees_obstacle)
-            if seen:
-                self.first_detection = self.time
-                self.detecting_sensors = seen
-                if not self.done:
-                    self.stop("obstacle_detected")
+            self.first_detection = self.time
+            self.detecting_sensors = seen
+        if self.scenario.timed_obstacle.moving:
+            # Traffic: give way and wait for it to pass instead of ending the run.
+            if self.status != "yielding":
+                self._resume_status = self.status
+                self.status = self.event = "yielding"
+                self._clear_for = 0.0
+                self._velocity = self._speed = 0.0
+                self.left = self.right = 0.0
+                self._mecanum_wheels = STOPPED_WHEELS
+        elif self.first_detection == self.time:
+            self.stop("obstacle_detected")
 
     def next_speed(self, to_stop: float) -> float:
         """Speed for this step: accelerate, cruise, or brake so the robot stops after to_stop metres."""
