@@ -1,5 +1,6 @@
-import unittest
 import re
+import unittest
+from csv import DictReader
 from dataclasses import replace
 
 from simulation.showcase import PRESETS, Conditions
@@ -25,7 +26,7 @@ class ShowcaseTests(unittest.TestCase):
 
     def test_obstacle_uses_custom_position_and_time(self):
         obstacle = TimedObstacle((5.85, 4.35, 6.15, 4.65), 7.25)
-        settings = replace(PRESETS[3].conditions, obstacle=obstacle)
+        settings = replace(PRESETS[3].conditions.on_layout("corner"), obstacle=obstacle)
         sim = self.run_to_end(settings)
         self.assertEqual(sim.scenario.timed_obstacle, obstacle)
         self.assertEqual(sim.detecting_sensors, ("left",))
@@ -33,7 +34,7 @@ class ShowcaseTests(unittest.TestCase):
 
     def test_custom_obstacle_cannot_overlap_wall(self):
         obstacle = TimedObstacle((2.0, 4.0, 2.3, 4.3), 6.5)
-        settings = replace(PRESETS[3].conditions, obstacle=obstacle)
+        settings = replace(PRESETS[3].conditions.on_layout("corner"), obstacle=obstacle)
         with self.assertRaisesRegex(ValueError, "duvarla örtüşüyor"):
             settings.create()
 
@@ -70,8 +71,8 @@ class ShowcaseTests(unittest.TestCase):
         expected = (
             [("delivered", 17.05), ("collision", 8.90), ("delivered", 16.15)],
             [("delivered", 17.05), ("delivered", 14.80), ("delivered", 16.15)],
-            [("delivered", 22.45), ("delivered", 19.90), ("delivered", 21.10)],
-            [("obstacle_detected", 10.15), ("obstacle_detected", 8.00)],
+            [("battery_depleted", 19.80), ("delivered", 19.90), ("battery_depleted", 17.25)],
+            [("collision", 9.95), ("delivered", 25.00)],
             [("delivered", 18.30), ("battery_depleted", 15.60)],
             [("collision", 8.90), ("delivered", 23.90)],
             [("delivered", 54.40), ("delivered", 42.85), ("delivered", 47.35)],
@@ -80,17 +81,18 @@ class ShowcaseTests(unittest.TestCase):
             runs = self.run_preset(preset)
             self.assertEqual([(sim.status, round(sim.time, 2)) for sim in runs], outcome, preset.label)
 
-    def test_lesson_figures_come_from_the_runs(self):
+    def test_corner_lesson_figures_come_from_the_runs(self):
         # Times and energies quoted in a lesson must match its runs; other figures are listed here.
         given = {3: {"6,50", "2,15"}, 4: {"100", "4"}}
         for index, preset in enumerate(PRESETS):
-            runs = self.run_preset(preset)
+            runs = self.run_preset_on(preset, "corner")
             known = {f"{sim.time:.2f}".replace(".", ",") for sim in runs}
             for sim in runs:
                 if sim.energy is not None:
                     used = sim.energy.measurements()
                     total = used["motion_wh"] + used["sensor_wh"] + used["compute_wh"]
                     known.add(f"{total * 1000:.2f}".replace(".", ","))
+                    known.add(f"{used['battery_remaining_wh'] * 1000:.2f}".replace(".", ","))
                     known.add(f"{sim.energy.peak_torque_nm:.2f}".replace(".", ","))
             quoted = set(re.findall(r"(\d+(?:,\d+)?) ?(?:s|mWh|W|N·m)\b", preset.lesson))
             self.assertLessEqual(quoted - known - given.get(index, set()), set(), preset.label)
@@ -105,7 +107,7 @@ class ShowcaseTests(unittest.TestCase):
         expected = (
             [("delivered", 16.15), ("collision", 8.90), ("delivered", 15.25)],
             [("delivered", 16.15), ("delivered", 13.90), ("delivered", 15.25)],
-            [("delivered", 21.15), ("delivered", 18.55), ("delivered", 19.80)],
+            [("battery_depleted", 19.80), ("delivered", 18.55), ("battery_depleted", 17.25)],
             [("collision", 9.95), ("delivered", 25.00)],
             [("delivered", 17.20), ("battery_depleted", 15.60)],
             [("collision", 8.90), ("delivered", 23.75)],
@@ -132,7 +134,9 @@ class ShowcaseTests(unittest.TestCase):
             self.assertLessEqual(quoted - known - given.get(index, set()), set(), preset.label)
 
     def test_t_junction_cross_traffic_needs_the_right_sensor(self):
-        front, sides = self.run_preset_on(PRESETS[3], "t_junction")
+        front, sides = self.run_preset(PRESETS[3])
+        self.assertEqual(front.scenario.name, "t_junction")
+        self.assertEqual(sides.scenario.name, "t_junction")
         self.assertEqual(sides.detecting_sensors, ("right",))
         self.assertAlmostEqual(sides.first_detection, 8.05)
         self.assertAlmostEqual(sides.waited, 7.75)
@@ -171,9 +175,9 @@ class ShowcaseTests(unittest.TestCase):
 
     def test_presets_on_s_corridor_end_as_presented(self):
         expected = (
-            [("delivered", 23.25), ("collision", 7.70), ("delivered", 21.45)],
-            [("delivered", 23.25), ("delivered", 18.60), ("delivered", 21.45)],
-            [("battery_depleted", 29.70), ("delivered", 25.30), ("battery_depleted", 24.00)],
+            [("battery_depleted", 22.70), ("collision", 7.70), ("battery_depleted", 20.25)],
+            [("battery_depleted", 22.70), ("delivered", 18.60), ("battery_depleted", 20.25)],
+            [("battery_depleted", 19.80), ("battery_depleted", 19.45), ("battery_depleted", 17.05)],
             [("obstacle_detected", 16.50), ("obstacle_detected", 14.40)],
             [("battery_depleted", 18.90), ("battery_depleted", 15.45)],
             [("collision", 7.70), ("battery_depleted", 28.65)],
@@ -207,7 +211,7 @@ class ShowcaseTests(unittest.TestCase):
         self.assertEqual(placed.on_layout("s_corridor").obstacle, placed.obstacle)
         default = PRESETS[3].conditions.on_layout("s_corridor")
         self.assertEqual(default.obstacle.appears_at, 9.0)
-        self.assertEqual(default.on_layout("corner"), PRESETS[3].conditions)
+        self.assertEqual(default.on_layout("t_junction"), PRESETS[3].conditions)
 
     def test_heavy_preset_changes_only_payload_compared_with_wide_preset(self):
         unloaded = PRESETS[1].panels
@@ -218,6 +222,10 @@ class ShowcaseTests(unittest.TestCase):
         )
 
     def test_wider_corridor_changes_the_winner(self):
+        self.assertEqual(
+            [replace(panel.conditions, width=1.0) for panel in PRESETS[0].panels],
+            [panel.conditions for panel in PRESETS[1].panels],
+        )
         narrow, wide = (self.run_preset(PRESETS[index]) for index in (0, 1))
         fastest = lambda runs: min((sim for sim in runs if sim.status == "delivered"), key=lambda sim: sim.time)
         self.assertEqual(type(fastest(narrow).drive).__name__, "MecanumDrive")
@@ -246,13 +254,16 @@ class MatrixPageTests(unittest.TestCase):
         front = {row["drive"] for row in groups["0.75", "0.0"] if row["pareto"] == "1"}
         self.assertEqual(front, {"differential", "mecanum"})
 
-    def test_summary_figures_match_the_batch(self):
+    def test_heavy_preset_battery_margin_matches_the_batch(self):
         from simulation import pages
 
-        rows = __import__("csv").DictReader(open(pages.BATCH_CSV, encoding="utf-8"))
-        rows = list(rows)
-        text = " ".join(" ".join(finding) for finding in pages.FINDINGS)
-        delivered = sum(row["delivered"] == "1" for row in rows)
-        codesign = sum(row["pareto_codesign"] == "1" for row in rows)
-        self.assertIn(f"{len(rows)} koşunun {delivered}'si", text)
-        self.assertIn(f"{codesign} tasarım", text)
+        with pages.BATCH_CSV.open(encoding="utf-8", newline="") as handle:
+            rows = list(DictReader(handle))
+        heavy_delivery = next(row for row in rows if row["drive"] == "ackermann"
+                              and row["corridor_width_m"] == "1.0"
+                              and row["payload_kg"] == "25.0"
+                              and row["sensor_layout"] == "front-sides"
+                              and row["battery_initial_wh"] == "0.12"
+                              and row["delivered"] == "1")
+        remaining = f"{float(heavy_delivery['battery_remaining_wh']) * 1000:.2f}".replace(".", ",")
+        self.assertIn(f"{remaining} mWh", PRESETS[2].lesson)

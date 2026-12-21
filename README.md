@@ -162,13 +162,16 @@ robotik/
 
 ### Canlı sunum ve kısayollar
 
-| Ekran | Gösterim |
-|---|---|
-| **1–2** | Üç sürüşü 0,75 ve 1,00 m koridorda yan yana karşılaştır. |
-| **3** | 2. sahnenin genişlik ve bataryasını koruyup yükü 25 kg'a çıkar. |
-| **4–5** | Sensör yerleşiminin algılamaya ve enerjiye etkisini göster. |
-| **6–7** | Arka görüşle geri manevrayı ve art arda teslimatları göster. |
-| **8, 9, Ö** | Pareto grafiği, 120 mWh sonuç haritası ve toplu özet. |
+| Grup | Tuş | Gösterim |
+|---|---|---|
+| Koridor ve yük | **1–2** | Üç sürüşü 0,75 ve 1,00 m koridorda yan yana karşılaştır. |
+| Koridor ve yük | **3** | 2. sahnenin koşullarında yükü 25 kg'a çıkar ve batarya sınırında hangi robotun teslim edebildiğini göster. |
+| Sensörler ve manevra | **4** | T-kavşakta yandan gelen aracı ve iki sensör düzeninin yol verme sonuçlarını göster. |
+| Sensörler ve manevra | **5–6** | Yan görüşün enerji bedelini ve arka görüşle geri manevrayı göster. |
+| Art arda teslimat | **7** | Üç sürüşü art arda iki teslimatta karşılaştır. |
+| Sonuç ekranları | **8, 9, Ö** | Pareto grafiği, 120 mWh sonuç haritası ve hangi görevde hangi sürüşün tercih edileceğini anlatan kapanış. |
+
+Grup başlıklarına tıklayarak senaryoları açıp kapatabilirsiniz. Sayı tuşu sahneyi ve grubunu açar. **4** T-kavşakta, diğer hazır sahneler dar köşe haritasında başlar. **H** ile açık sahnenin haritasını değiştirebilirsiniz.
 
 **Koşulları değiştir** panelinde sürüş, harita, genişlik, yük, sensör, batarya ve engel ayarlanabilir. **Gelişmiş enerji varsayımları** taban gücü ve sensör gücünü değiştirir; standart değerlerin dışındaki koşular arayüzde işaretlenir. **Uygula → Başlat** yeni koşuyu yürütür.
 
@@ -301,19 +304,19 @@ Bu tablo sensörsüz koşuyu gösterir. Model, arka görüş olmadan geri manevr
 
 [Sensör karşılaştırma CSV’si](results/sensor_comparison.csv), 1 m genişlikteki tek köşede 6,50 s’de beliren sabit engeli karşılaştırır. Yan sensör engeli ön sensörden 2,15 s önce görür. Ön sensör, robot köşede dönüp engel görüş alanına girince algılar. Zamanlar 0,05 s örnekleme aralığına bağlıdır. Model, sensör gürültüsünü veya gecikmesini içermez.
 
-**T-kavşak ek deneyi.** Yalnız ön sensörlü koşuda araba **9,95 s’de** robota çarpar. Ön ve yan sensörlü robot yol verir, **7,75 s** bekler ve **25,00 s’de** teslim eder. Canlı sunumda **4** ile sensör karşılaştırmasını açıp **H** ile T-kavşağı seçebilirsiniz.
+**T-kavşak ek deneyi.** Canlı sunumda **4** doğrudan bu sahneyi açar. Yalnız ön sensörlü koşuda araba **9,95 s’de** robota çarpar. Ön ve yan sensörlü robot aracı **8,05 s’de** algılar, **7,75 s** bekler ve **25,00 s’de** teslim eder.
 
 ### Yük ve enerji
 
 [Yük ve enerji karşılaştırma CSV’si](results/energy_comparison.csv) dokuz koşu için hareket, sensör ve işlemci tüketimini, tepe torku, kalan bataryayı ve teslimat sonucunu ayrı ayrı içerir. 120 mWh ile 0 ve 10 kg'da üç sürüş de teslim etti. 25 kg'da yalnız Ackermann teslim etti; tek tahrik motoru 4,34 N·m ile en yüksek torku istedi. Diferansiyel ve Mecanum enerji sınırında durdu. Başarısız koşulardaki tüketim, durma anına kadarki değerdir.
 
-**3. sunum sahnesi** genişliği 1,00 m ve batarya bütçesini 120 mWh tutar. 2. sahneye göre tek değişken 0 → 25 kg yüktür. Bu iki sahne sensörsüz çalışır.
+**2. ve 3. sunum sahneleri** aynı 1,00 m koridoru, 120 mWh batarya bütçesini ve ön + yan sensör düzenini kullanır. Yüksüzken üç robot da teslim eder. Yük 25 kg'a çıktığında Mecanum ve diferansiyel bir sonraki simülasyon adımına yetecek enerji kalmadığında durur. Ackermann tek tahrik motorunda en yüksek tepe torkunu ister ve teslimatı 0,42 mWh payla tamamlar.
 
-| 25 kg, sensörsüz | Teslimat süresi | Hareket enerjisi | Tepe tork |
-|---|---:|---:|---:|
-| Diferansiyel | 22,45 s | 90,07 mWh | 2,23 N·m |
-| Ackermann | 19,90 s | 79,33 mWh | 4,21 N·m |
-| Mecanum | 21,10 s | 105,94 mWh | 1,56 N·m |
+| Sürüş, 25 kg | Sonuç | Süre | Toplam enerji | Kalan batarya | Tepe tork |
+|---|---|---:|---:|---:|---:|
+| Diferansiyel | Batarya sınırında durdu | 19,80 s | 119,87 mWh | 0,13 mWh | 2,30 N·m |
+| Ackermann | Teslim etti | 19,90 s | 119,58 mWh | 0,42 mWh | 4,34 N·m |
+| Mecanum | Batarya sınırında durdu | 17,25 s | 119,89 mWh | 0,11 mWh | 1,61 N·m |
 
 ### 540 koşuluk deney matrisi
 
@@ -379,6 +382,10 @@ Kinematik, çarpışma, sensör algılama, enerji hesabı, geri manevra, görev 
 | 2026-12-20 | Katalog kapsamına göre proje raporu ve kaynakça hazırlandı. | 270 koşunun tablosu ve üç Pareto grafiği rapora eklendi. | Teslim öncesinde depo bağlantısını ve grup kayıtlarını kontrol etmek. |
 | 2026-12-20 | İvme, tepe tork, işlemci, sensör kütlesi ve maliyeti, arka sensör, Ackermann geri manevrası ve görev yoğunluğu eklendi. | Matris 540 koşuya çıktı, 272 teslimat. 1 Wh ile arka sensörlü Ackermann 8 teslimatla öne geçti. | Raporun PDF sürümünü yeni sonuçlarla güncellemek. |
 | 2026-12-20 | Gerçekçi depo görünümü, Robotun gözü paneli, S-koridor ve T-kavşak haritaları, T-kavşakta hareketli engel ve yol verme, Pareto ve sonuç haritası sayfalarına okuma notları eklendi. | T-kavşak 4. sahnede yan sensörlü robot arabaya yol verip 25,00 s'de teslim ediyor; yalnız ön sensörlü robota araba 9,95 s'de çarpıyor. Tek köşe sonuçları değişmedi. | S-koridor ve T-kavşak sonuçlarını rapora eklemek. |
+| 2026-12-21 | Proje raporunun kaynakçası ve PDF sürümü güncellendi. | 540 koşunun sonuçları, 272 başarılı teslimat, üç batarya bütçesinin Pareto grafikleri ve T-kavşak karşılaştırması PDF'de yer alıyor. | S-koridor deney sonuçlarını rapora eklemek. |
+| 2026-12-21 | Hazır sahneler koridor ve yük, sensörler ve manevra, art arda teslimat başlıklarında gruplandı. | Gruplar açılıp kapanıyor. 4. sahne doğrudan hareketli araçlı T-kavşakta açılıyor. | Yüksüz ve ağır yüklü koşuları aynı batarya bütçesiyle karşılaştırmak. |
+| 2026-12-21 | 2. ve 3. sahneler arasında yalnız yükü değiştiren canlı karşılaştırma hazırlandı. | 1,00 m ve 120 mWh ile yüksüzken üç robot da teslim ediyor. 25 kg'da diferansiyel ve Mecanum batarya sınırında duruyor. Ackermann 0,42 mWh payla teslim ediyor. | Kapanışta sürüş seçiminin görev koşullarıyla ilişkisini anlatmak. |
+| 2026-12-21 | Özet ekranı ve kapanış konuşması sadeleştirildi. | Özet, üç sürüş tipinin hangi durumda seçileceğini açıklıyor ve sürüş, sensör ve bataryanın göreve göre birlikte seçilmesi fikrini vurguluyor. Ekran dört pencere boyutunda doğrulandı, 55 test geçti. | Canlı sunum akışını projektörde prova etmek. |
 
 ---
 

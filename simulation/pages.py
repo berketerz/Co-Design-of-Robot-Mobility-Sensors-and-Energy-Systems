@@ -1,9 +1,4 @@
-"""Opening, matrix and closing screens of the class presentation.
-
-Figures on the summary screen come from results/corner_comparison.csv,
-results/sensor_comparison.csv and results/batch_comparison.csv. The matrix
-screen reads results/batch_comparison.csv when it is drawn.
-"""
+"""Opening, comparison and closing screens of the class presentation."""
 
 import csv
 from math import cos, radians, sin
@@ -28,9 +23,9 @@ PAGES = {
         "Satır: sürüş ve sensör düzeni · Sütun: koridor genişliği ve yük",
     ),
     "summary": (
-        "Ne bulduk?",
-        "Cevap, görev koşuluna bağlı",
-        "540 koşu · 3 sürüş · 5 koridor genişliği · 3 yük · 4 sensör düzeni · 3 batarya bütçesi",
+        "Tek bir en iyi robot yok",
+        "",
+        "",
     ),
 }
 
@@ -43,15 +38,10 @@ DRIVES = (
     ("Mecanum", "Dört X tekerlek · gövdeyi döndürmeden yana gider"),
 )
 
-FINDINGS = (
-    ("Dar köşe", "0,75 m",
-     "Mecanum 16,15 s, diferansiyel 17,05 s. Ackermann ancak arka sensörle, geri manevrayla 23,90 s."),
-    ("Sensör", "2,15 s",
-     "Yan sensör engeli o kadar erken görüyor; karşılığı 4 W fazla güç."),
-    ("Çok tur", "8 / 6",
-     "1 Wh ile arka sensörlü Ackermann 8, diferansiyel ve Mecanum 6 teslimat yapıyor."),
-    ("Pareto", "174",
-     "tasarım süre, enerji, maliyet ve kör açıda sınırda. 540 koşunun 272'si teslimatla bitti."),
+DRIVE_CHOICES = (
+    ("Diferansiyel", "Yerinde döner. Yana kaymaya gerek olmayan dar köşeler için uygun."),
+    ("Ackermann", "Dönüşe yeterli alan varsa durup yeniden yön almadan ilerler."),
+    ("Mecanum", "Gövdesini çevirmeden yana kayar. Yanal manevra gereken dar alanlar için uygun."),
 )
 
 # Short "how to read it" notes under the analysis pages, so nobody forgets the point while presenting.
@@ -66,7 +56,7 @@ NOTES = {
                "koridorda Ackermann kazanıyor. En iyi tasarım koridora ve yüke bağlı."),
 }
 
-CONCLUSION = "Tek bir en iyi robot yok: koridor, yük, sensör ve batarya seçimi kazananı değiştiriyor."
+DESIGN_TAKEAWAY = "Sürüşü koridora, sensörü görüş ihtiyacına, bataryayı yüke ve rotaya göre birlikte seçiyoruz."
 
 
 BATCH_CSV = Path(__file__).resolve().parent.parent / "results" / "batch_comparison.csv"
@@ -393,28 +383,24 @@ def draw_drive(canvas, kind, x, y, size, color, background):
 
 def draw_summary(view, width, height):
     canvas, fonts, palette = view.canvas, view.fonts, view.palette
-    canvas.delete("all")
-    margin = max(24, width * 0.04)
-    gap = margin / 2
-    card_width = (width - 2 * margin - (len(FINDINGS) - 1) * gap) / len(FINDINGS)
-    # Narrow screens: fall back to smaller fonts so every headline fits its card.
-    widest = max(fonts["page_big"].measure(number) for _, number, _ in FINDINGS)
-    big = fonts["page_big"] if widest <= card_width - 40 else fonts["card_title"]
-    head = fonts["page_head"] if max(fonts["page_head"].measure(title) for title, _, _ in FINDINGS) \
-        <= card_width - 40 else fonts["card_title"]
-    top, bottom = height * 0.08, height * 0.74
-    colors = (palette["obstacle"], palette["load"], palette["drives"][2], palette["robot"])
-    for index, (title, number, text) in enumerate(FINDINGS):
-        left = margin + index * (card_width + gap)
-        color = colors[index]
-        canvas.create_rectangle(left, top, left + card_width, bottom, fill=palette["background"],
-                                outline=color, width=3)
-        y = top + 18
-        canvas.create_text(left + 20, y, text=title, fill=palette["text"], font=head, anchor="nw")
-        y += head.metrics("linespace") + 8
-        canvas.create_text(left + 20, y, text=number, fill=color, font=big, anchor="nw")
-        y += big.metrics("linespace") + 8
-        canvas.create_text(left + 20, y, text=text, fill=palette["text"], font=fonts["card_body"],
-                           anchor="nw", width=card_width - 40)
-    canvas.create_text(width / 2, (bottom + height) / 2, text=CONCLUSION, fill=palette["text"],
-                       font=fonts["card_title"], width=width - 2 * margin, justify="center")
+    margin = max(12, min(36, width * 0.035))
+    padding = 12
+    text_width = max(1, width - 2 * (margin + padding))
+    roomy_gap = max(12, min(24, height * 0.035))
+    for head, body, gap in (("page_head", "card_body", roomy_gap), ("label", "body", 6)):
+        canvas.delete("all")
+        y = gap
+        for (title, text), color in zip(DRIVE_CHOICES, palette["drives"], strict=True):
+            heading = canvas.create_text(margin + padding, y + gap, text=title, anchor="nw",
+                                         fill=color, font=fonts[head], width=text_width)
+            detail = canvas.create_text(margin + padding, canvas.bbox(heading)[3] + 2, text=text,
+                                        anchor="nw", fill=palette["text"], font=fonts[body], width=text_width)
+            bottom = canvas.bbox(detail)[3] + gap
+            card = canvas.create_rectangle(margin, y, width - margin, bottom,
+                                           fill=palette["background"], outline="")
+            canvas.tag_lower(card, heading)
+            y = bottom + gap
+        takeaway = canvas.create_text(margin + padding, y + gap, text=DESIGN_TAKEAWAY, anchor="nw",
+                                      fill=palette["load"], font=fonts[body], width=text_width)
+        if canvas.bbox(takeaway)[3] + gap <= height:
+            break

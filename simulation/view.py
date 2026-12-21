@@ -1,4 +1,5 @@
 import tkinter as tk
+from itertools import groupby
 from math import cos, hypot, radians, sin
 from tkinter import font as tkfont
 from tkinter import ttk
@@ -111,16 +112,16 @@ class DemoView:
         self.previous_run = None
         self.race = None
         self.race_index = None
-        self.compact = False
-        self.sidebar_items = []
+        self.section_widgets = {}
+        self.open_section = None
         self.matrix = None
         self.pareto = None
         # Realistic top view and sensor maps need Pillow; without it the schematic map stays.
         self.realistic = scene.AVAILABLE
         # The sensor map inset is off until someone asks for it (button or E).
         self.show_eye = False
-        # Facility map for the presets; H moves every scene on to the next map.
-        self.map_layout = "corner"
+        # H changes the current scene's map. Preset selection restores its presentation map.
+        self.map_layout = self.conditions.layout if self.conditions is not None else "corner"
         self.photos = scene.PhotoCache() if scene.AVAILABLE else None
         self.frame_images = []
         self.eyes = {}
@@ -199,21 +200,25 @@ class DemoView:
         workspace.pack(fill="both", expand=True)
         self.preset_buttons = []
         if presets:
-            self.sidebar = sidebar = tk.Frame(workspace, bg=SIDEBAR, padx=14, pady=12)
+            self.sidebar = sidebar = tk.Frame(workspace, bg=SIDEBAR, padx=14, pady=8)
             sidebar.pack(side="left", fill="y")
-            self.edit_button = self.button(sidebar, "Koşulları değiştir", self.edit_conditions, font=body)
-            self.edit_button.pack(fill="x", pady=(0, 10))
-            tk.Label(sidebar, text="Hazır senaryolar", bg=SIDEBAR, fg=TEXT,
-                     font=self.fonts["section"]).pack(anchor="w", pady=(0, 8))
-            for index, preset in enumerate(presets):
-                item = self.button(sidebar, f"{index + 1}  {preset.label}\n{preset.note}",
-                                   lambda index=index: self.select_preset(index), anchor="w", justify="left",
-                                   font=body)
-                item.pack(fill="x", pady=(0, 4))
-                self.preset_buttons.append(item)
-                self.sidebar_items.append((item, item.cget("text"), f"{index + 1}  {preset.label}"))
-                root.bind(f"<KeyPress-{index + 1}>", lambda _, index=index: self.select_preset(index))
-            workspace.bind("<Configure>", lambda _: self.root.after_idle(self.fit_sidebar))
+            self.edit_button = self.button(sidebar, "Koşulları değiştir", self.edit_conditions, font=body, pady=1)
+            self.edit_button.pack(fill="x", pady=(0, 7))
+            for section, entries in groupby(enumerate(presets), key=lambda entry: entry[1].section):
+                group = tk.Frame(sidebar, bg=SIDEBAR)
+                group.pack(fill="x", pady=(0, 4))
+                header = self.button(group, "", lambda section=section: self.toggle_section(section),
+                                     anchor="w", font=self.fonts["label"], pady=1)
+                header.pack(fill="x")
+                rows = tk.Frame(group, bg=SIDEBAR, padx=8, pady=4)
+                self.section_widgets[section] = (header, rows)
+                for index, preset in entries:
+                    item = self.button(rows, f"{index + 1}  {preset.label}", lambda index=index: self.select_preset(index),
+                                       anchor="w", font=body, pady=1)
+                    item.pack(fill="x", pady=(0, 3))
+                    self.preset_buttons.append(item)
+                    root.bind(f"<KeyPress-{index + 1}>", lambda _, index=index: self.select_preset(index))
+            self.show_section(presets[0].section)
             row = tk.Frame(sidebar, bg=SIDEBAR)
             row.pack(fill="x", pady=(8, 0))
             self.page_buttons = {}
@@ -226,7 +231,8 @@ class DemoView:
             root.bind("<Key>", lambda event: event.char in ("ö", "Ö") and self.show_page("summary"),
                       add="+")
             for column, (page, key, label) in enumerate(page_keys):
-                item = self.button(row, f"{key}  {label}", lambda page=page: self.show_page(page), font=body)
+                item = self.button(row, f"{key}  {label}", lambda page=page: self.show_page(page),
+                                   font=body, pady=1)
                 item.grid(row=0, column=column, sticky="ew", padx=(0 if column == 0 else 4, 0))
                 row.columnconfigure(column, weight=1)
                 self.page_buttons[page] = item
@@ -262,10 +268,10 @@ class DemoView:
         self.root.after(self.delay_ms, self.tick)
 
     @staticmethod
-    def button(parent, label, command, font=("Segoe UI", 10), **options):
+    def button(parent, label, command, font=("Segoe UI", 10), *, pady=5, **options):
         item = tk.Button(parent, text=label, command=command, bg=CONTROL, fg=TEXT,
                          activebackground=SELECTED, activeforeground=TEXT, disabledforeground=MUTED,
-                         font=font, relief="flat", padx=9, pady=5, cursor="hand2", takefocus=0, **options)
+                         font=font, relief="flat", padx=9, pady=pady, cursor="hand2", takefocus=0, **options)
         # Hover only tints idle buttons; selected (teal) buttons keep their colour.
         item.bind("<Enter>", lambda _: item.cget("bg") == CONTROL and item["state"] != "disabled"
                   and item.configure(bg=HOVER))
@@ -283,22 +289,21 @@ class DemoView:
         for key, (size, _) in FONT_SPECS.items():
             self.fonts[key].configure(size=round(size * scale))
         self.energy_track.configure(width=round(120 * scale * self.dpi), height=round(6 * scale * self.dpi))
-        self.root.after_idle(self.fit_sidebar)
         self.draw()
 
-    def fit_sidebar(self):
-        """Drop the second line of the scenario buttons when the window is too short for them."""
-        if not self.sidebar_items:
-            return
-        available = self.workspace.winfo_height()
-        if available <= 1:
-            return
-        hidden = len(self.sidebar_items) * self.fonts["body"].metrics("linespace") if self.compact else 0
-        compact = self.sidebar.winfo_reqheight() + hidden > available
-        if compact != self.compact:
-            self.compact = compact
-            for item, full, short in self.sidebar_items:
-                item.configure(text=short if compact else full)
+    def toggle_section(self, section):
+        self.show_section(None if self.open_section == section else section)
+        self.root.focus_set()
+
+    def show_section(self, section):
+        self.open_section = section
+        for name, (header, rows) in self.section_widgets.items():
+            expanded = name == section
+            header.configure(text=f"{'▾' if expanded else '▸'}  {name}", bg=SELECTED if expanded else CONTROL)
+            if expanded:
+                rows.pack(fill="x")
+            else:
+                rows.pack_forget()
 
     def toggle_fullscreen(self, enabled=None):
         if enabled is None:
@@ -476,9 +481,13 @@ class DemoView:
             self.toggle()
 
     def select_preset(self, index):
+        preset = self.presets[index]
         self.selected = index
-        self.conditions = self.presets[index].conditions.on_layout(self.map_layout)
-        if self.presets[index].panels:
+        self.show_section(preset.section)
+        self.conditions = preset.conditions
+        self.map_layout = self.conditions.layout
+        self.update_view_labels()
+        if preset.panels:
             self.start_comparison(index)
         else:
             self.reset()
@@ -529,9 +538,11 @@ class DemoView:
         self.heading.set(heading if self.map_layout == "corner" else f"{LAYOUT_LABELS[self.map_layout]} · {heading}")
         first = preset.panels[0].conditions
         info = ["Aynı başlangıç, rota ve koridor"]
+        if first.rig is not None and all(panel.conditions.rig == first.rig for panel in preset.panels):
+            info.append(f"Sensör: {RIG_LABELS[first.rig]}")
         if first.payload_kg is not None:
             info.append(f"Batarya {first.battery_wh * 1000:g} mWh")
-            info.append("Çubukta mavi: hareket, sarı: sensör ve işlemci enerjisi")
+            info.append("Mavi: hareket, sarı: sensör ve işlemci")
         self.run_info.set("    ·    ".join(info))
         self.run_info_label.configure(fg=MUTED)
         for item in (self.edit_button, *self.page_buttons.values()):
@@ -859,10 +870,10 @@ class DemoView:
         self.update_view_labels()
         if self.page is not None:
             return
+        self.conditions = self.conditions.on_layout(self.map_layout)
         if self.race is not None:
             self.start_comparison(self.race_index)
         else:
-            self.conditions = self.conditions.on_layout(self.map_layout)
             self.previous_run = None
             self.reset()
 
@@ -1076,7 +1087,8 @@ class DemoView:
                 self.canvas.create_rectangle(x, y, min(right, x + width * share), y + height,
                                              fill=fill, outline="")
                 x += width * share
-        self.canvas.create_text(right + 8, y + height / 2, text=f"%{fraction * 100:.0f}", anchor="w",
+        percent = "<%1" if 0 < fraction < 0.01 else f"%{fraction * 100:.0f}"
+        self.canvas.create_text(right + 8, y + height / 2, text=percent, anchor="w",
                                 fill=color, font=self.fonts["small"])
 
     def draw_race(self, available_width, available_height):
