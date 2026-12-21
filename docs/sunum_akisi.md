@@ -81,6 +81,6 @@ Ana akışın dışında kalan sahneler, hoca ek bir karşılaştırma isterse k
 
 [Deney koşulları paneli](figures/sunum_kosullar.png) · [Mecanum yanal geçiş ekranı](figures/sunum_mecanum.png) · [Sol sensörün engeli algıladığı ekran](figures/sunum_sensor.png)
 
-[Güncel 120 mWh Pareto görseli](figures/pareto_120mwh.png) · [Üç batarya bütçesinin PDF grafikleri](../results/batch_pareto.pdf) · [Güncel proje raporu](proje_raporu.md)
+[Güncel 120 mWh Pareto görseli](figures/pareto_120mwh.png) · [Üç batarya bütçesinin PDF grafikleri](../results/batch_pareto.pdf) · [Proje raporu (PDF)](grup_04_proje_raporu.pdf) · [Proje raporu (Markdown)](proje_raporu.md)
 
 Yedek ekran görüntüleri ilk modelden kalmadır; süre ve enerji değerleri güncel sonuçlardan farklıdır.

@@ -24,6 +24,8 @@ Zamanlı engel deneyinde yan sensör engeli 8,00. saniyede, yalnız ön sensörl
 
 Endüstriyel tesiste robotun yük alması, sınırlı genişlikte manevra yapması ve mevcut enerjiyle teslimatı tamamlaması gerekir. Proje, görev koşulları değiştiğinde sürüş ve sensör alternatiflerinin hangi üstünlükleri sağladığını katalogdaki ortak tasarım problemi olarak inceler [1].
 
+Censi [8], robotik ortak tasarımda görev kabiliyetleri ile enerji ve maliyet gibi kaynakların birbirini kısıtladığını gösterir. Bu projede bu bağımlılık, aynı görevde sürüş ve sensör seçeneklerini birlikte değiştirip teslimat, süre, enerji, maliyet ve kör açı sonuçlarını karşılaştırarak incelenir.
+
 ### Görev geometrisi
 
 10 × 7 m haritada başlangıç (1,00; 2,40) m, yük alma istasyonu (2,00; 2,40) m, köşe (6,00; 2,40) m ve teslim istasyonu (6,00; 6,00) m noktalarındadır. Koridor genişliği, merkez çizgisi ve istasyonlar sabit tutularak değiştirilir. Üç tasarım da 0,28 m yarıçaplı dairesel çarpışma ayak iziyle temsil edilir. Yük alma ve teslim istasyona varışla gerçekleşir. Teslimde gövde yönü serbesttir.
@@ -42,7 +44,7 @@ Endüstriyel tesiste robotun yük alması, sınırlı genişlikte manevra yapmas
 | Enerji | Hareket, sensör ve işlemci harcamaları, tepe tork, kalan bütçe | `src/energy.py` |
 | Deney ve çıktı | 2B pencere, toplu deney, özet CSV ve Pareto | `simulation/` |
 
-Her 0,05 s adımında bir aday hareket hesaplanır. Hız, 0,5 m/s² ivme sınırıyla artar ve robot her ara noktada ve istasyonda durabilecek şekilde $v \le \sqrt{2a\,d_{\text{kalan}}}$ ile yavaşlar. Çarpışma ve enerji denetimleri izin verirse poz ve görev durumu güncellenir. Zamanlı engel varsa görüş taraması, güncellenen pozda ilk görünür isabeti kaydeder ve robotu durdurur. Tkinter penceresi ve toplu deneyler aynı hareket motorunu kullanır.
+Her 0,05 s adımında bir aday hareket hesaplanır. Hız, 0,5 m/s² ivme sınırıyla artar ve robot her ara noktada ve istasyonda durabilecek şekilde $v \le \sqrt{2a\,d_{\text{kalan}}}$ ile yavaşlar. Çarpışma ve enerji denetimleri izin verirse poz ve görev durumu güncellenir. Zamanlı engel varsa görüş taraması güncellenen pozda ilk görünür isabeti kaydeder. Sabit engelde robot durur. Hareketli engelde robot yol verir ve engel bir saniye boyunca görülmeyince devam eder. Tkinter penceresi ve toplu deneyler aynı hareket motorunu kullanır.
 
 <!-- pagebreak -->
 
@@ -83,6 +85,8 @@ Diferansiyel ve Mecanum modelleri, 9 rad/s tekerlek sınırında tüm tekerlek k
 
 ## 3. Sensör yerleşimi ve görünürlük
 
+Kaveti ve çalışma arkadaşları [9], algılayıcı sayısı ve konumunun etkisini SLAM doğruluğu üzerinden değerlendirir. Bizim görevimizde dört ayrık yerleşim, nominal kör açı ve zamanlı engeli ilk algılama süresi üzerinden karşılaştırılır. Nominal kör açı gövdeye göre sensör yönlerini özetler. Duvarların görüşü kesmesi ışın modelinde ayrıca hesaplanır.
+
 Dört yerleşim denendi: yalnız ön, ön + arka, ön + sol + sağ ve dört yön. Her sensör gövde referansından 0,20 m ötede konumlanır. Sensör başına görüş açısı 90°, menzil 2,50 m, güç 1,50 W, kütle 0,30 kg ve fiyat 180 $ kabul edilir. Sensörleri işleyen bilgisayar 0,40 kg ve 120 $ olup 1 W taban ve sensör başına 0,5 W çeker.
 
 | Yerleşim | Bakış yönleri | Sensör + işlemci gücü | Ek kütle | Kör açı | Geometrik etkisi |
@@ -109,11 +113,15 @@ Sol sensör köşenin çıkış kolunu gövde henüz dönmeden taradı ve engeli
 
 Kapsama karşılaştırması görsel görüş alanları ve bu iki algılama ölçümüyle sınırlıdır. Alan oranı gerekiyorsa görev için belirlenen serbest bölge örneklenebilir ve en az bir sensörün gördüğü hücrelerin oranı hesaplanabilir. Bu ölçü, farklı sensör yükseklikleri veya engel yerleşimleri için ayrı doğrulama gerektirir.
 
+### Ek gösterim: T-kavşakta yol verme
+
+1,00 m T-kavşakta, yalnız ön sensörlü diferansiyel robot yandan gelen aracı algılayamadan 9,95 s'de çarpışma sınırına ulaştı. Ön ve yan sensörlü robot aracı 8,05 s'de algıladı, yol verdi ve 25,00 s'de teslim etti. Bu hareketli engel karşılaştırması ve S-koridor gösterimi, tek köşedeki 540 koşuluk matristen ayrı yürütüldü.
+
 <!-- pagebreak -->
 
 ## 4. Yük, enerji modeli ve aktüatör boyutlandırma
 
-Gövde kütlesi 18 kg’dır. Sensörler ve işlemci kütleye eklenir; yük istasyonda alındıktan sonra etkin kütle m = 18 + m_sensör + m_yük olur. Hız sınırı √(18/m) katsayısıyla azalır. Diferansiyel modelin yerinde dönüş hızına da aynı katsayı uygulanır. Katsayı, yükle birlikte hareketin yavaşlamasını temsil eden bir simülasyon varsayımıdır.
+Gövde kütlesi 18 kg’dır. Enerji hesabında sensör ve işlemci kütleleri ile taşınan yük gövde kütlesine eklenir. Yük istasyonda alındıktan sonra hız sınırı √(18/(18 + m_yük)) katsayısıyla azalır. Diferansiyel modelin yerinde dönüş hızına da aynı katsayı uygulanır. Bu katsayı, yükle birlikte hareketin yavaşlamasını temsil eden bir simülasyon varsayımıdır.
 
 ### Adım başına tüketim
 
@@ -123,7 +131,7 @@ Sabit katsayılı yuvarlanma yaklaşımında düz zeminde direnç kuvveti Crr·m
 > E_ivme = max(0, ½·m·(v₂² − v₁²))
 > E_hareket = 6 W·Δt + (Crr·m·g·d_eş + E_ivme)/η
 > E_sensör = n·1,50 W·Δt
-> E_işlemci = (1 W + n·0,50 W)·Δt
+> E_işlemci = (1 W + n·0,50 W)·Δt, n > 0 için. Sensörsüz koşuda 0 J.
 > E_kalan = E_başlangıç − Σ(E_hareket + E_sensör + E_işlemci)
 
 | Sürüş | Verim η | Dönüş kθ (m/rad) | Yanal çarpan λ |
@@ -249,7 +257,7 @@ Toplam 45 panelin 34’ünde en az bir başarılı aday vardı. Bu panellerde 48
 
 İncelenen koridorların tümü birlikte değerlendirildiğinde diferansiyel sürüş en çok teslimatı tamamladı. Sık dar dönüşler ve süre önceliğinde Mecanum’un yanal manevrası değerlendirilebilir. Koridor, Ackermann’ın dönüşüne izin verdiğinde veya görev art arda teslimat içerdiğinde arka sensörlü Ackermann süre ve enerji açısından avantaj sağlar; buna karşılık tek tahrik motoru en yüksek torku ister. Dinamik engel olasılığı yüksek bir görevde yan sensörün ölçülen erken algılama katkısı ve enerji maliyeti birlikte değerlendirilmelidir.
 
-Çalışma düz zemin, ideal kinematik ve sabit ayak izi varsayımlarına dayanır. Tekerlek kayması, motor dinamiği, yüklü manevrada gövde biçimi, hareketli engeller, planlanmış (açgözlü olmayan) geri manevra ve gerçek batarya davranışı ileri doğrulama konularıdır. Model verimleri donanım üzerinde kalibre edilmelidir.
+Çalışma düz zemin, ideal kinematik ve sabit ayak izi varsayımlarına dayanır. Tekerlek kayması, motor dinamiği, yüklü manevrada gövde biçimi, farklı hareketli engel senaryoları, planlanmış (açgözlü olmayan) geri manevra ve gerçek batarya davranışı ileri doğrulama konularıdır. Model verimleri donanım üzerinde kalibre edilmelidir.
 
 Pareto grafiklerinin üç batarya sayfası [tam ölçekli grafik dosyasındadır](../results/batch_pareto.pdf).
 
@@ -272,7 +280,7 @@ python -m unittest discover -s tests -v
 | Depo yolu | İçerik |
 |---|---|
 | `README.md` | Proje kimliği, kurulum, deney komutları ve ilerleme günlüğü |
-| `src/`, `simulation/`, `tests/` | Modeller, çalışan demo, toplu deney ve 35 otomatik test |
+| `src/`, `simulation/`, `tests/` | Modeller, çalışan demo, toplu deney ve 55 otomatik test |
 | `results/batch_comparison.csv` | 540 koşunun ölçümleri ve iki Pareto işareti |
 | `results/batch_comparison_summary.csv` | Sürüş ve faktör düzeylerine göre başarı ve durma nedenleri |
 | `results/sensor_comparison.csv` | Zamanlı engel deneyinin algılama zamanları |
@@ -283,7 +291,7 @@ python -m unittest discover -s tests -v
 
 [1] Robot Tasarımı ve Uygulamaları 2026–2027 Grup Proje Kayıt Formu. Proje Kataloğu, konu 25, satır 28. GitHub Rehberi, satır 4–16. Ders içi çalışma kitabı.
 
-[2] Lynch, K. M. ve Park, F. C. (2017). *Modern Robotics: Mechanics, Planning, and Control*. Cambridge University Press. [Bölüm 13: Wheeled Mobile Robots](https://modernrobotics.northwestern.edu/nu-gm-book-resource/).
+[2] Lynch, K. M. ve Park, F. C. (2017). *Modern Robotics: Mechanics, Planning, and Control*. Cambridge University Press. [Bölüm 13: Wheeled Mobile Robots](https://modernrobotics.northwestern.edu/chapters/chapter13/).
 
 [3] Snider, J. M. (2009). *Automatic Steering Methods for Autonomous Automobile Path Tracking*. Carnegie Mellon University, CMU-RI-TR-09-08. [Bölüm 3.1: Kinematic Bicycle Model](https://publications.ri.cmu.edu/storage/publications/pub_files/2009/2/Automatic_Steering_Methods_for_Autonomous_Automobile_Path_Tracking.pdf#page=25).
 
@@ -294,6 +302,10 @@ python -m unittest discover -s tests -v
 [6] Oriental Motor. *Motor Sizing Calculations*. [Yük torku, ivme torku ve hız](https://www.orientalmotor.com/technology/motor-sizing-calculations.html).
 
 [7] Deb, K., Pratap, A., Agarwal, S. ve Meyarivan, T. (2002). A Fast and Elitist Multiobjective Genetic Algorithm: NSGA-II. *IEEE Transactions on Evolutionary Computation*, 6(2), 182–197. [Makale](https://doi.org/10.1109/4235.996017).
+
+[8] Censi, A. (2017). A Class of Co-Design Problems With Cyclic Constraints and Their Solution. *IEEE Robotics and Automation Letters*, 2(1), 96–103. [Makale](https://doi.org/10.1109/LRA.2016.2535127).
+
+[9] Kaveti, P., Giamou, M., Singh, H. ve Rosen, D. M. (2024). OASIS: Optimal Arrangements for Sensing in SLAM. *IEEE International Conference on Robotics and Automation (ICRA)*, 13818–13824. [Makale](https://doi.org/10.1109/ICRA57147.2024.10611644).
 
 ## Ek A. Pareto grafikleri
 

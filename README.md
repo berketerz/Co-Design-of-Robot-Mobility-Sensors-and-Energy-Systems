@@ -13,7 +13,7 @@ Aynı endüstriyel teslimat görevinde diferansiyel, Ackermann ve Mecanum sürü
 python -m simulation --showcase
 ```
 
-[Canlı sunum akışı](docs/sunum_akisi.md) · [Teknik rapor](docs/proje_raporu.md) · [Deney verileri](results/batch_comparison.csv) · [Pareto grafikleri](results/batch_pareto.pdf)
+[Canlı sunum akışı](docs/sunum_akisi.md) · [Proje raporu (PDF)](docs/grup_04_proje_raporu.pdf) · [Deney verileri](results/batch_comparison.csv) · [Pareto grafikleri](results/batch_pareto.pdf)
 
 ![Tek köşe senaryosunun görev haritası](docs/figures/dar_kose.svg)
 
@@ -363,7 +363,8 @@ Kinematik, çarpışma, sensör algılama, enerji hesabı, geri manevra, görev 
 - [x] Yük, enerji, işlemci, aktüatör tepe torku ve geri manevra.
 - [x] 540 koşuluk deney, Pareto analizi ve teknik Markdown raporu.
 - [x] S-koridor, T-kavşak ve hareketli engelde yol verme.
-- [ ] S-koridor ve T-kavşak deneylerini rapora, 540 koşuluk sonuçları PDF sürümüne aktarma.
+- [x] 540 koşuluk sonuçları, güncel kaynakçayı ve T-kavşak karşılaştırmasını PDF raporuna aktarma.
+- [ ] S-koridor deney sonuçlarını rapora ekleme.
 
 ### İlerleme günlüğü
 
@@ -386,10 +387,12 @@ Kinematik, çarpışma, sensör algılama, enerji hesabı, geri manevra, görev 
 | Kaynak | Projede dayanak olduğu bölüm |
 |---|---|
 | Robot Tasarımı ve Uygulamaları Proje Kataloğu ve GitHub Rehberi | Konu 25, kapsam ve teslim düzeni |
-| [Lynch ve Park, Modern Robotics](https://modernrobotics.northwestern.edu/nu-gm-book-resource/) | Tekerlekli robotların kinematiği |
+| [Lynch ve Park, Modern Robotics](https://modernrobotics.northwestern.edu/chapters/chapter13/) | Tekerlekli robotların kinematiği |
 | [Snider, Automatic Steering Methods](https://publications.ri.cmu.edu/storage/publications/pub_files/2009/2/Automatic_Steering_Methods_for_Autonomous_Automobile_Path_Tracking.pdf#page=25) | Ackermann bisiklet modeli |
 | [Thrun, Burgard ve Fox, Probabilistic Robotics](https://mitpress.mit.edu/9780262201629/probabilistic-robotics/) | Işın tabanlı mesafe sensörü modeli |
 | [MathWorks, Rolling Resistance](https://www.mathworks.com/help/sdl/ref/rollingresistance.html) ve [Oriental Motor, Motor Sizing Calculations](https://www.orientalmotor.com/technology/motor-sizing-calculations.html) | Yuvarlanma direnci ve aktüatör ön boyutlandırması |
 | [Deb ve çalışma arkadaşları, NSGA-II](https://doi.org/10.1109/4235.996017) | Pareto baskınlığı kavramı |
+| [Censi, Co-Design Problems](https://doi.org/10.1109/LRA.2016.2535127) | Sürüş, algılama ve kaynak bütçesini birlikte değerlendirme |
+| [Kaveti ve çalışma arkadaşları, OASIS](https://doi.org/10.1109/ICRA57147.2024.10611644) | Sensör yerleşimi optimizasyonunda literatür karşılaştırması |
 
-[Kod dosyalarıyla eşleştirilmiş kaynakça ve BibTeX](references/README.md) · [Güncel Markdown raporu](docs/proje_raporu.md) · [İlk deney setine ait PDF raporu (270 koşu)](docs/grup_04_proje_raporu.pdf)
+[Kod dosyalarıyla eşleştirilmiş kaynakça ve BibTeX](references/README.md) · [Markdown raporu](docs/proje_raporu.md) · [PDF raporu](docs/grup_04_proje_raporu.pdf)
