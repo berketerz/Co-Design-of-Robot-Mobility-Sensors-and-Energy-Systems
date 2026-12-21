@@ -6,33 +6,54 @@ Sunuma şu soruyla başlayın. **Bir robot düz koridora sığıyorsa köşeyi d
 
 ## Konuşmacılar ve canlı akış
 
-Bu görev dağılımı rapordaki dört üye için bir öneridir. İsimleri ekipteki gerçek katkılara göre takas edebilirsiniz. Sunum süresi ayrıca bildirildiyse akışı ona göre kısaltın.
+| Hedef süre | Konuşmacı | Ekranlar | Ana konu |
+|---|---|---|---|
+| 0:00–2:15 | **Oğuzhan Malkoç** | **0 → 1 → 2** | Problem, sürüş kinematiği ve canlı genişlik deneyi |
+| 2:15–4:15 | **Yiğit Sağım** | **3 → 4** | Simülasyon mimarisi, ağır yük ve T-kavşakta yol verme |
+| 4:15–6:15 | **Yağızhan Burak Yakar** | **5 → 6 → 7** | Sensör tüketimi, geri manevra ve boş dönüş |
+| 6:15–8:00 | **Mehmet Berke Terzi** | **8 → 9 → Ö** | Toplu deney, karşılaştırmalı analiz, sonuç ve sınırlar |
 
-| Süre | Konuşmacı | Anlatım ve ekranda yapılacak |
-|---|---|---|
-| 0:00–1:15 | **Yiğit Sağım** · Problem ve amaç | **0** ile açın, ardından [görev haritasını](figures/dar_kose.svg) gösterin. “Robot yükü alacak, 90° köşeyi geçecek ve sınırlı enerjiyle teslim edecek. Hangi tasarımı seçmemiz gerektiğini ölçmek istedik.” Üç sürüşü ve teslimat başarısı, süre, tüketim metriklerini tanıtın. |
-| 1:15–3:15 | **Yağızhan Burak Yakar** · Teori ve canlı genişlik deneyi | “Diferansiyel yerinde dönebilir, Mecanum yana kayabilir. Ackermann için $R_{min}=L/\tan\delta_{max}$ yaklaşık 0,90 m.” Lynch–Park'ın tekerlekli robot kinematiğini ve Snider'ın bisiklet modelini anın. **1** ile üç robotu 0,75 m'de çalıştırın. Genişliği değiştirmeden önce sınıfa sorun. “Aynı Ackermann 1,00 m'de teslim eder mi?” Aşağıdaki adımlarla tek değişkeni oynatın. |
-| 3:15–5:15 | **Mehmet Berke Terzi** · Yöntem, mimari ve sensör | [Rapordaki yürütme akışını](proje_raporu.md#1-problem-kapsam-ve-sistem-mimarisi) bir cümlede anlatın. “Her 0,05 s'de hareketi hesaplıyoruz, gövde çarpışmasını ve enerjiyi denetliyoruz, sensör ışınını en yakın engele kadar izliyoruz.” Işın tabanlı algılama için Thrun–Burgard–Fox'u anın. **4** ile T-kavşakta hangi robotun yandan gelen aracı görüp yol vereceğini sınıfa sorun. **6** ile dar köşede arka sensörün geri manevrayı nasıl açtığını gösterin. |
-| 5:15–8:00 | **Oğuzhan Malkoç** · Deney, sonuç ve sınırlar | **3**'ü **2×** çalıştırın. “1,00 m ve 120 mWh sabit. Yükü 25 kg yaparsak üçünden kaçı teslim eder?” Ardından **8** ile 540 koşuda 272 teslimatı ve 120 mWh, 0,75 m, 0 kg, ön sensör panelindeki iki noktayı gösterin. Geliştirme önerisi olarak gerçek bir araçta enerji tüketiminin ve motor torkunun ölçülmesini söyleyin. **Ö** ile projenin ana fikrini anlatıp bitirin. |
+### Oğuzhan · 0–2
 
-### Etkileşim, ilk tahminden ölçüme
+- **0 · Açılış.** “Robot yükü alıp bir köşeyi geçerek sınırlı enerjiyle teslim edecek. Koridora, yüke ve çevreye göre hangi sürüşü, sensörü ve bataryayı seçmeliyiz?” Başarıyı teslim noktasına ulaşmakla ölçtüğümüzü, ayrıca süreyi ve tüketimi karşılaştırdığımızı söyle.
+- **1 · Dar koridor.** 0,75 m'de üç robotu **2×** başlat. Diferansiyelin yerinde döndüğünü, Mecanum'un yana kaydığını ve Ackermann'ın bir yay izlediğini göster. Ackermann **8,90 s**'de durunca iç köşeyi işaret et. $R_{min}=L/\tan\delta_{max}$ yaklaşık **0,90 m**. Lynch–Park'ın tekerlekli robot kinematiğini ve Snider'ın bisiklet modelini an.
+- **2 · Geniş koridor.** “Aynı Ackermann koridoru 1,00 m yapınca teslim eder mi?” Tahmini aldıktan sonra **1** açıkken **Koşulları değiştir → 1,00 m → Uygula → Başlat**. Canlı koşuda yalnız genişliği değiştir. Ardından **2**'yi açıp üç robotu birlikte göster. Üçü de teslim eder ve Ackermann **14,80 s** ile en hızlıdır.
 
-1. **1** ile 0,75 m dar köşeyi çalıştırın. Ackermann 8,90 s'de durduğunda kesikli ayak izi ve duvarı işaret edin. Gövde çapı 0,56 m, fakat dönüş yayı iç köşeyi kesiyor.
-2. **Koşulları değiştir** düğmesine basın. Panel 1. sahnenin Ackermann ayarıyla açılır. Sınıftan tahmin aldıktan sonra yalnızca **0,75 → 1,00 m** yapın. **Uygula → Başlat**. Ackermann **14,80 s**'de teslim eder. Sürüş, yük ve batarya ayarları korunur.
-3. **4** ile T-kavşakta iki diferansiyel robotu birlikte başlatın. Araç sağ koldan **6,00 s**'de çıkar. Yalnız ön sensörlü robota **9,95 s**'de çarpar. Yan sensörlü robot aracı **8,05 s**'de algılar, yol verir ve **25,00 s**'de teslim eder.
-4. **6** ile doğrudan 0,75 m dar köşeye dönün. Ön sensörlü Ackermann durur. Arka sensörlü Ackermann 4 yön değişimiyle **23,90 s**'de teslim eder. Sensör, robotun kullanabileceği manevrayı değiştirir. Direksiyon sınırı aynıdır.
-5. **8**'de sınıfa “Bir saniyeye yakın kazanmak için ek enerji harcar mısınız?” diye sorun. Mecanum **16,15 s / 76,58 mWh**, diferansiyel **17,05 s / 70,05 mWh**. İkisi de aynı görevde Pareto sınırında.
+**Yiğit'e geçiş.** “Yüksüzken geniş köşede üçü de teslim etti. Aynı bataryayla 25 kilo taşımalarını istersek ne olur?”
 
-**Süre 6 dakikaysa** dört konuşmacıyı koruyun. Açılışı 40 saniyeye indirin, canlı koşuları **2×** oynatın ve **1 → canlı değişiklik → 4 → 6 → 8** sırasını izleyin. **5** enerji, **7** ilk teslimattan sonraki boş dönüş sorusu gelirse hazır dursun.
+### Yiğit · 3–4
+
+- **3 · Ağır yük.** Üç robotu **2×** başlat. **1,00 m**, **120 mWh** ve ön + yan sensörler sabit, yük **0 → 25 kg**. Koşu sürerken yöntemi anlat. “Simülasyon her 0,05 saniyede bir aday hareket hesaplıyor, çarpışma ve enerji denetiminden geçiriyor. Canlı demo ve toplu deneyler aynı motoru kullanıyor.” Önce Mecanum, ardından diferansiyel batarya sınırında durur. Ackermann **19,90 s**'de **0,42 mWh** payla teslim eder, fakat **4,34 N·m** ile en yüksek tepe torkunu ister. [Raporun sistem mimarisi](proje_raporu.md#1-problem-kapsam-ve-sistem-mimarisi)
+- **4 · T-kavşak.** “Sağdan gelen aracı hangi düzen görür?” **4** doğrudan T-kavşakta açılır. Thrun–Burgard–Fox'tan aldığımız ışın tabanlı algılama fikrini belirt ve görüş alanlarını göster. Araç **6,00 s**'de çıkar. Yalnız ön sensörlü robota **9,95 s**'de çarpar. Yan sensörlü robot **8,05 s**'de algılar, yol verir ve **25,00 s**'de teslim eder.
+
+**Yağızhan'a geçiş.** “Yandan görebilmek çarpışmayı önledi. Peki bu sensörlerin enerjiye ve manevraya etkisi ne?”
+
+### Yağızhan · 5–7
+
+- **5 · Sensörün enerji bedeli.** Aynı Mecanum, **10 kg** yük ve **100 mWh** bütçeyle iki sensör düzeninde çalışır. Ön + yan düzeni sensör ve işlemci için **4 W** ek güç çeker. Yalnız ön sensörlü koşu **18,30 s**'de teslim ederken ön + yan sensörlü koşu **15,60 s**'de batarya sınırına gelir.
+- **6 · Arka sensör ve geri manevra.** 0,75 m'de ön sensörlü Ackermann köşede durur. Ön + arka sensörlü aynı robot **4** yön değişimiyle geri manevra yapar ve **23,90 s**'de teslim eder. Direksiyon sınırı aynıdır. Arka görüş simülasyonda geri hareketi mümkün kılar.
+- **7 · İlk teslimattan sonra boş dönüş.** “İkinci yükü almak için kim daha hızlı geri döner?” **8×** kullan ve **Boş dönüş** satırına işaret et. Üçü de iki teslimatı bitirir. Ackermann arka görüşle U dönüşü yapmadan geri sürer. Boş dönüşü **11,65 s**, Mecanum'un **13,45 s**, diferansiyelin **16,10 s** sürer.
+
+**Berke'ye geçiş.** “Bu örneklerde koşul değişince avantaj da değişti. Şimdi toplu deneyde hangi seçeneklerin öne çıktığına bakalım.”
+
+### Berke · 8–9–Ö
+
+- **8 · Pareto grafiği.** 3 sürüş × 5 genişlik × 3 yük × 4 sensör düzeni × 3 batarya bütçesiyle **540 koşu**, **272 teslimat**. **120 mWh, 0,75 m, 0 kg, ön sensör** koşulunu işaret et. Mecanum **16,15 s / 76,58 mWh**, diferansiyel **17,05 s / 70,05 mWh**. “Yaklaşık bir saniye kazanmak için ek enerji harcar mıydınız?” İki nokta da sınırda, çünkü biri daha hızlı, diğeri daha az tüketiyor.
+- **9 · Sonuç haritası.** **120 mWh** bütçeyle yapılan **180 koşudan 90'ının** teslimatla bittiğini göster. Örnek olarak yüksüz koşuda **0,75 m** ile **1,00 m** sütunlarını karşılaştır. Hücredeki sayı teslimat süresini, çerçeve sütundaki en hızlı teslimatı gösteriyor. Dar köşede Ackermann'ın arka görüşle geri manevra yaptığını hatırlat.
+- **Ö · Kapanış.** Aşağıdaki kısa kapanışla tasarım seçimini bağla. Ardından geliştirme önerisini ver. “Aynı rotayı gerçek bir robotta çalıştırıp enerji tüketimi ve tepe tork tahminimizi ölçerek doğrulamak istiyoruz.”
+
+> Tek bir en iyi robot yok. Dar köşede yerinde dönmek yeterliyse diferansiyel, yana kaymak gerekiyorsa Mecanum seçeriz. Dönüşe alan varsa Ackermann durup yeniden yön almadan ilerleyebilir. Projenin ana fikri, sürüşü, sensörleri ve bataryayı göreve göre birlikte seçmek.
+
+**Süre 6 dakikaysa** görev dağılımını ve tuş sırasını koruyun. **1**'deki tahminden sonra canlı düzenleme yerine doğrudan **2**'ye geçin. Karşılaştırmaları **4×**, **7**'yi **8×** oynatın. Her ekranda tek bir çıkarım söyleyin ve **8**'de yalnız iki Pareto noktasını, **9**'da yalnız genişlik değişimini işaret edin.
 
 ### Teknik soru-cevapta görev paylaşımı
 
-- **Yiğit:** 270 yerine neden 540 koşu var, hangi girdiler sabit, başarı ve süre nasıl tanımlandı?
-- **Yağızhan:** Dingil mesafesi ve direksiyon sınırı dönüş yarıçapını nasıl belirler, diferansiyel ve Mecanum neden köşede farklı hareket eder?
-- **Mehmet Berke:** Görüş ışınları, kör alan, arka sensörün geri manevrayı açması ve hareket/enerji denetiminin sırası.
-- **Oğuzhan:** Batarya hesabı, Pareto baskınlığı, test sonuçları ve model sınırları. Her üye diğer üç başlığın birer cümlelik özetini de bilsin.
+- **Oğuzhan** · Üç sürüşün kinematiği, dingil mesafesi, direksiyon sınırı ve genişlik deneyi.
+- **Yiğit** · Simülasyonun adım sırası, tepe tork, görüş ışınları ve hareketli engele yol verme.
+- **Yağızhan** · Sensör ve işlemci tüketimi, batarya sınırı, geri manevra ve boş dönüş ölçümü.
+- **Berke** · 540 koşunun tasarımı, başarı ve süre tanımı, Pareto baskınlığı ve gerçek robotta doğrulama.
 
-**Sunumdan önce** hocanın resmî takviminden haftayı ve grup listesini teyit edin. Sunum bilgisayarında komutu çalıştırıp **1 → Koşulları değiştir → 4 → 6 → 8** geçişini deneyin. İnternet bağlantısı olmasa da güncel [120 mWh Pareto görseli](figures/pareto_120mwh.png) ve [rapor](proje_raporu.md) yerelden açılabilir.
+**Sunumdan önce** hocanın resmî takviminden haftayı ve grup listesini teyit edin. Sunum bilgisayarında dört konuşmacıyla **0 → 1 → 2 → 3 → 4 → 5 → 6 → 7 → 8 → 9 → Ö** sırasını prova edin. [120 mWh Pareto görseli](figures/pareto_120mwh.png) ve [rapor](proje_raporu.md) çevrimdışı açılabilir.
 
 ## Canlı demo
 
@@ -49,28 +70,6 @@ Pencere ekranı kaplayarak ve açılış ekranıyla başlar. **F11** tam ekrana 
 Yedi sahnede de robotlar yan yana aynı anda yola çıkar. Her haritanın altında sonuç, süre ve varsa enerji tüketimi ile kalan batarya görünür. Batarya çubuğunda mavi kısım hareketin, sarı kısım sensör ve işlemcinin harcadığı enerjidir. **Boşluk** başlatır veya duraklatır. **R** mevcut ayarlarla koşuyu başa alır. **1× → 2× → 4× → 8× → 0,5×** düğmesi ekrandaki oynatma hızını değiştirir. 7. sahne için **8×** kullanabilirsiniz. Ölçülen simülasyon süreleri aynı kalır.
 
 Robot haritada sürüş tipine göre çizilir: diferansiyelde iki tekerlek, Ackermann'da dönen ön tekerlekler, Mecanum'da makaralı dört tekerlek. Çevresindeki kesikli daire, çarpışma denetiminde kullanılan 0,28 m yarıçaplı ayak izidir. Koşu bitince haritanın altında sonuç kartı çıkar: teslimat veya durma nedeni, süre, yol, varsa harcanan enerji, tepe tork, yön değişimi sayısı ya da algılama gecikmesi. Hazır bir senaryo değiştirilmeden bittiğinde **Ne görüyoruz?** notu o sahnenin dersini yazar: karşılaştırmalarda haritaların altında, tek robotlu sahnelerde haritanın sol üstündeki boş duvar bloğunda. Kartı ve kutuyu gizlemek için haritaya tıklayın. Aynı sürüş tipiyle yeni bir koşu başlatıldığında, biten önceki koşunun yolu soluk kesikli çizgiyle kalır; durduğu yer etiketlenir ve gösterge satırının sağında özeti yazar. **C** bu izi temizler. Pareto ve sonuç haritası her açılışta `results/batch_comparison.csv` dosyasından yeniden çizilir.
-
-### Tüm hazır sahneler
-
-Ana akışın dışında kalan sahneler, hoca ek bir karşılaştırma isterse kullanılabilir. Aşağıdaki süreler tüm sahneleri sırayla açan kısa turun referansıdır.
-
-| Referans süre | Gösterilecek | Konuşma notu |
-|---|---|---|
-| 0:00–0:30 | **0** · Açılış ekranı: soru ve üç sürüş | “Aynı sanal tesiste hareket biçimi, sensör yerleşimi ve batarya bütçesini birlikte değerlendirdik.” |
-| 0:30–1:10 | **1** · Dar koridor, üç sürüş birlikte | Üç robot 0,75 m koridorda aynı anda yola çıkıyor. Mecanum yana kayarak **16,15 s** ile birinci, diferansiyel yerinde dönerek **17,05 s** ile ikinci. Ackermann'ın dönüş yayı köşeye sığmıyor: **8,90 s**'de duruyor. “Peki koridor genişlerse?” |
-| 1:10–1:45 | **2** · Geniş koridor, üç sürüş birlikte | 1,00 m'de üç robot da teslim ediyor. Ackermann hem en hızlı (**14,80 s**) hem en az enerjiyi harcayan (**78,37 mWh**). “Peki yük eklersek aynı bütçe yeter mi?” |
-| 1:45–2:20 | **3** · Ağır yük, üç sürüş birlikte | **1,00 m**, **120 mWh** ve **ön + yan sensörler** sabit. Yük **0 → 25 kg**. Batarya sınırında önce Mecanum (**17,25 s**), sonra diferansiyel (**19,80 s**) duruyor. Ackermann **19,90 s**'de **0,42 mWh** payla teslim ediyor ve **4,34 N·m** ile en yüksek tepe torkunu istiyor. |
-| 2:20–2:50 | **4** · T-kavşakta yandan gelen araç | Araç **6,00 s**'de sağ koldan çıkar. Sağ sensör **8,05 s**'de görür. Robot **7,75 s** bekler ve **25,00 s**'de teslim eder. Yalnız ön sensörlü robota **9,95 s**'de çarpar. |
-| 2:50–3:20 | **5** · Sensörün enerji bedeli | Aynı Mecanum, aynı 10 kg, 100 mWh: yalnız ön sensörle teslim ediyor (**18,30 s, 96,27 mWh**); yan sensörler ve işlemcisi 4 W daha çekiyor, batarya **15,60 s**'de bitiyor. “Erken algılama bedelsiz değil.” |
-| 3:20–3:55 | **6** · Arka sensör, Ackermann | 0,75 m'de arka sensörsüz Ackermann geri gidemiyor, **8,90 s**'de duruyor. Arka sensörlü aynı robot **4** kez yön değiştirerek dönüyor ve **23,90 s**'de teslim ediyor. “Sensör seçimi hareket kabiliyetini de değiştiriyor: ortak tasarım bu.” |
-| 3:55–4:35 | **7** · İlk teslimattan sonra boş dönüş | “İlk yükü bıraktıktan sonra sıradaki yükü almak için kim daha hızlı geri döner?” **8×** ile oynatın ve **Boş dönüş** satırını gösterin. Ackermann U dönüşü yapmadan geri sürerek **11,65 s**'de yük alma noktasına döner. Mecanum **13,45 s**, diferansiyel **16,10 s** harcar. Üçü de iki teslimatı bitirir. Ackermann toplam **42,85 s** ile en hızlısıdır. |
-| 4:35–5:05 | **8** · Pareto grafiği | 540 koşunun 272'si teslimatla bitti. 0,75 m ve 0 kg panelinde diferansiyel **17,05 s / 70,05 mWh**, Mecanum **16,15 s / 76,58 mWh**; ikisi de dolu işaretle sınırda. Kare işaretli turuncu nokta, arka sensörlü Ackermann'ın geri manevrayla yaptığı teslimat. |
-| 5:05–5:30 | **9** · Sonuç haritası | 120 mWh'deki 180 koşu tek tabloda. Çerçeveli hücreler en hızlı teslimatı gösterir: 0,75 ve 0,9 m'de Mecanum, 1 m ve üstünde Ackermann. Ackermann dar köşede yalnız arka sensörlü düzenlerle teslim edebiliyor. “Tek bir satır her sütunda yeşil değil.” |
-| 5:30–6:00 | **Ö** · Kapanış ve soru-cevap | Hangi sürüşü neden seçeceğimizi aşağıdaki kısa anlatımla açıklayın. |
-
-### Özet ekranında söylenecekler
-
-> Tek bir en iyi robot yok. Dar köşede yerinde dönmek yeterliyse diferansiyel, yana kaymak gerekiyorsa Mecanum seçeriz. Dönüşe alan varsa Ackermann durup yeniden yön almadan ilerleyebilir. Projenin ana fikri, sürüşü, sensörleri ve bataryayı göreve göre birlikte seçmek.
 
 ## Soru gelirse
 
