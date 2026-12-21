@@ -464,15 +464,15 @@ class DemoView:
 
     @property
     def steps_per_tick(self):
-        # Fast playback advances several simulation steps per frame so drawing keeps up.
-        return 2 if self.speed >= 4 else 1
+        # Batch simulation steps at higher speeds to keep the draw interval at 25 ms.
+        return max(1, int(self.speed / 2))
 
     @property
     def delay_ms(self):
         return max(1, round(DT * 1000 * self.steps_per_tick / self.speed))
 
     def change_speed(self):
-        self.speed = {1: 2, 2: 4, 4: 0.5, 0.5: 1}[self.speed]
+        self.speed = {1: 2, 2: 4, 4: 8, 8: 0.5, 0.5: 1}[self.speed]
         self.speed_button.configure(text=f"{self.speed:g}×")
         self.root.focus_set()
 
@@ -1040,16 +1040,23 @@ class DemoView:
         parts = [f"{sim.time:.2f} s"]
         if sim.waited:
             parts.append(f"{sim.waited:.2f} s bekledi")
-        if sim.energy is not None:
+        if sim.trips > 1:
+            parts.insert(0, f"{sim.deliveries}/{sim.trips}")
+        elif sim.energy is not None:
             readings = sim.energy.measurements()
             used = readings["motion_wh"] + readings["sensor_wh"] + readings["compute_wh"]
             parts.append(f"{used * 1000:.2f} mWh")
-        if sim.trips > 1:
-            parts.insert(0, f"{sim.deliveries} teslimat")
         figures = "  ·  ".join(parts).replace(".", ",")
         if not sim.done:
             if sim.status == "yielding":
                 return "Yol veriyor", figures, LOAD
+            if sim.trips > 1:
+                if sim.carrying:
+                    return f"{sim.deliveries + 1}. yük yolda", figures, MUTED
+                if sim.deliveries:
+                    reversing = run["samples"][-1].get("speed_m_s", 0) < 0
+                    return ("Geri sürüyor" if reversing else "Boş dönüyor"), figures, LOAD
+                return "Yüke gidiyor", figures, MUTED
             return "Yolda", figures, MUTED
         if sim.trips > 1:
             # Task density: more deliveries first, then the shorter time.
@@ -1058,7 +1065,7 @@ class DemoView:
             headline = {"needs_rear_sensor": "✗ Geri gidemedi",
                         "collision": "✗ Engel çarptı" if self.hit_by_obstacle(sim) else "✗ Köşeye sığmadı"}.get(
                 sim.status, "Batarya bitti" if sim.status == "battery_depleted" else "✓ Tamam")
-            return f"{better + 1}.  {headline}", figures, OBSTACLE if not sim.deliveries else ROBOT
+            return f"{better + 1}.  {headline}", figures, ROBOT if sim.status == "delivered" else OBSTACLE
         if sim.status == "delivered":
             # All runs step together, so a finished run's place is final.
             rank = 1 + sum(other["sim"].status == "delivered" and other["sim"].time < sim.time
@@ -1069,6 +1076,19 @@ class DemoView:
                  "needs_rear_sensor": "✗ Geri gidemedi"}.get(
             sim.status, STATUSES[sim.status])
         return title, figures, OBSTACLE
+
+    @staticmethod
+    def race_return_time(run):
+        """Time from the first delivery to the next pickup, updated during the return."""
+        samples, sim = run["samples"], run["sim"]
+        if not sim.deliveries:
+            return "Boş dönüş —"
+        start = next(row["time_s"] for row in samples if row["deliveries"] == 1 and row["event"] == "delivery")
+        end = next((row["time_s"] for row in samples if row["deliveries"] == 1 and row["event"] == "pickup"), None)
+        if end is None and sim.done:
+            return "Boş dönüş yarım kaldı"
+        duration = (sim.time if end is None else end) - start
+        return f"Boş dönüş {duration:.2f} s".replace(".", ",")
 
     def draw_panel_battery(self, sim, center_x, y, width):
         """Battery bar under a comparison panel: motion and sensor energy spent, then what is left."""
@@ -1097,6 +1117,8 @@ class DemoView:
         fonts = self.fonts
         head = fonts["page_head"].metrics("linespace")
         foot = fonts["card_body"].metrics("linespace") + fonts["status"].metrics("linespace") + 2
+        show_return = self.sim.trips > 1
+        return_line = fonts["small"].metrics("linespace") + 2 if show_return else 0
         energy = any(run["sim"].energy is not None for run in self.race)
         bar = max(6, round(0.14 * 40)) + 12 if energy else 0
         lesson_lines = 2 * fonts["card_body"].metrics("linespace")
@@ -1104,10 +1126,10 @@ class DemoView:
         count = len(self.race)
         width, height = self.scenario.width, self.scenario.height
         panel_width = (available_width - gap * (count + 1)) / count
-        usable_height = available_height - 2 * gap - head - foot - bar - lesson_lines - 40
+        usable_height = available_height - 2 * gap - head - foot - return_line - bar - lesson_lines - 40
         self.scale = max(1, min(panel_width / width, usable_height / height))
         map_width, map_height = width * self.scale, height * self.scale
-        block = head + 8 + map_height + 10 + foot + bar + 18 + lesson_lines
+        block = head + 8 + map_height + 10 + foot + return_line + bar + 18 + lesson_lines
         top = max(gap / 2, (available_height - block) / 2)
         first_x = (available_width - count * map_width - (count - 1) * gap) / 2
         for index, run in enumerate(self.race):
@@ -1137,8 +1159,12 @@ class DemoView:
             canvas.create_text(center, result_y + fonts["card_body"].metrics("linespace") + 2, text=figures,
                                fill=TEXT if sim.done else MUTED, font=fonts["status"], anchor="n",
                                tags=("race-result",))
+            if show_return:
+                canvas.create_text(center, result_y + foot + 2, text=self.race_return_time(run), fill=LOAD,
+                                   font=fonts["small"], anchor="n", tags=("race-return",))
             if sim.energy is not None:
-                self.draw_panel_battery(sim, center - 14, result_y + foot + 8, min(map_width * 0.6, 220))
+                self.draw_panel_battery(sim, center - 14, result_y + foot + return_line + 8,
+                                        min(map_width * 0.6, 220))
         done = self.finished()
         lesson = self.preset_lesson(self.presets[self.race_index])
         if done and lesson:
@@ -1148,9 +1174,14 @@ class DemoView:
                                tags=("lesson",))
         sims = self.current_sims()
         if done and self.sim.trips > 1:
-            best = max(self.race, key=lambda run: (run["sim"].deliveries, -run["sim"].time))
-            self.status.set(f"Bir şarjla en çok teslimat: {best['title']} · {best['sim'].deliveries} teslimat")
-            self.status_label.configure(fg=ROBOT)
+            completed = [run for run in self.race if run["sim"].status == "delivered"]
+            if completed:
+                best = min(completed, key=lambda run: run["sim"].time)
+                lead = "İki teslimatı en hızlı bitiren" if len(completed) > 1 else "İki teslimatı tamamlayan"
+                self.status.set(f"{lead}: {best['title']} · {best['sim'].time:.2f} s".replace(".", ","))
+            else:
+                self.status.set(f"Tamamlanan en yüksek teslimat sayısı: {max(sim.deliveries for sim in sims)}")
+            self.status_label.configure(fg=ROBOT if completed else MUTED)
         elif done:
             ranked = sorted((run for run in self.race if run["sim"].status == "delivered"),
                             key=lambda run: run["sim"].time)

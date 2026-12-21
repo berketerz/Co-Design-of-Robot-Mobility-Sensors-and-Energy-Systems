@@ -179,10 +179,9 @@ PRESETS = (
                      "manevra yapıyor ama 7 yön değişikliğinden sonra batarya 28,65 s'de bitiyor."),
            t_lesson=("Arka sensörsüz Ackermann 8,90 s'de duruyor. Arka sensörlü robot geri giderken açık sağ "
                      "kola sarkıyor; yine 4 kez yön değiştirip 23,75 s'de teslim ediyor (tek köşede 23,90 s).")),
-    Preset("Görev yoğunluğu · 2 tur", DELIVERY_SECTION, SHUTTLE[1].conditions,
-           "İki teslimatta Ackermann dönmeden geri giderek öne geçiyor (42,85 s). Mecanum 47,35 s, "
-           "yerinde dönen diferansiyel 54,40 s.",
-           SHUTTLE, "Görev yoğunluğu · 2 tur · 1,00 m · 10 kg · Ön + arka sensör",
+    Preset("İki teslimat · Boş dönüş", DELIVERY_SECTION, SHUTTLE[1].conditions,
+           "Üçü de iki teslimat yaptı. Ackermann U dönüşü yapmadan geri sürerek boş dönüşü kısalttı.",
+           SHUTTLE, "İlk teslimattan sonra ne olur? · 1,00 m · 10 kg",
            s_lesson=("İki tur S-koridorda 300 mWh'yi zorluyor: iki teslimatı yalnız Ackermann bitiriyor (56,40 s)."
                      " Diferansiyel ve Mecanum birer teslimattan sonra bataryasız kalıyor."),
            t_lesson=("İki turda Ackermann önde (40,65 s); Mecanum 44,25 s, yerinde dönen diferansiyel 51,30 s.")),

@@ -168,14 +168,14 @@ robotik/
 | Koridor ve yük | **3** | 2. sahnenin koşullarında yükü 25 kg'a çıkar ve batarya sınırında hangi robotun teslim edebildiğini göster. |
 | Sensörler ve manevra | **4** | T-kavşakta yandan gelen aracı ve iki sensör düzeninin yol verme sonuçlarını göster. |
 | Sensörler ve manevra | **5–6** | Yan görüşün enerji bedelini ve arka görüşle geri manevrayı göster. |
-| Art arda teslimat | **7** | Üç sürüşü art arda iki teslimatta karşılaştır. |
+| Art arda teslimat | **7** | İlk yük bırakıldıktan sonra yük alma noktasına boş dönüş süresini karşılaştır. |
 | Sonuç ekranları | **8, 9, Ö** | Pareto grafiği, 120 mWh sonuç haritası ve hangi görevde hangi sürüşün tercih edileceğini anlatan kapanış. |
 
 Grup başlıklarına tıklayarak senaryoları açıp kapatabilirsiniz. Sayı tuşu sahneyi ve grubunu açar. **4** T-kavşakta, diğer hazır sahneler dar köşe haritasında başlar. **H** ile açık sahnenin haritasını değiştirebilirsiniz.
 
 **Koşulları değiştir** panelinde sürüş, harita, genişlik, yük, sensör, batarya ve engel ayarlanabilir. **Gelişmiş enerji varsayımları** taban gücü ve sensör gücünü değiştirir; standart değerlerin dışındaki koşular arayüzde işaretlenir. **Uygula → Başlat** yeni koşuyu yürütür.
 
-**Boşluk** başlatır veya duraklatır. **R** koşuyu yeniden başlatır. **H** haritayı, **G** depo/şema görünümünü, **E** sensör tabanlı **Robotun gözü** panelini değiştirir. **F11** tam ekranı açar. [Ayrıntılı sunum akışı ve yedek görseller](docs/sunum_akisi.md)
+**Boşluk** başlatır veya duraklatır. **R** koşuyu yeniden başlatır. Hız düğmesi oynatmayı **8×**'e kadar hızlandırır. **H** haritayı, **G** depo/şema görünümünü, **E** sensör tabanlı **Robotun gözü** panelini değiştirir. **F11** tam ekranı açar. [Ayrıntılı sunum akışı ve yedek görseller](docs/sunum_akisi.md)
 
 ---
 
@@ -386,6 +386,8 @@ Kinematik, çarpışma, sensör algılama, enerji hesabı, geri manevra, görev 
 | 2026-12-21 | Hazır sahneler koridor ve yük, sensörler ve manevra, art arda teslimat başlıklarında gruplandı. | Gruplar açılıp kapanıyor. 4. sahne doğrudan hareketli araçlı T-kavşakta açılıyor. | Yüksüz ve ağır yüklü koşuları aynı batarya bütçesiyle karşılaştırmak. |
 | 2026-12-21 | 2. ve 3. sahneler arasında yalnız yükü değiştiren canlı karşılaştırma hazırlandı. | 1,00 m ve 120 mWh ile yüksüzken üç robot da teslim ediyor. 25 kg'da diferansiyel ve Mecanum batarya sınırında duruyor. Ackermann 0,42 mWh payla teslim ediyor. | Kapanışta sürüş seçiminin görev koşullarıyla ilişkisini anlatmak. |
 | 2026-12-21 | Özet ekranı ve kapanış konuşması sadeleştirildi. | Özet, üç sürüş tipinin hangi durumda seçileceğini açıklıyor ve sürüş, sensör ve bataryanın göreve göre birlikte seçilmesi fikrini vurguluyor. Ekran dört pencere boyutunda doğrulandı, 55 test geçti. | Canlı sunum akışını projektörde prova etmek. |
+| 2026-12-21 | 7. sahnede ilk teslimattan sonraki boş dönüş ayrı ölçüm olarak gösterildi. | Üç robot da iki teslimatı tamamlıyor. Boş dönüş Ackermann'da 11,65 s, Mecanum'da 13,45 s ve diferansiyelde 16,10 s sürüyor. | İkinci teslimat sorusu gelirse boş dönüş farkını canlı gösterimde işaret etmek. |
+| 2026-12-21 | Sunum moduna 8× oynatma hızı eklendi. | Uzun sahneler ekranda daha kısa sürede tamamlanıyor. Deney süreleri ve sonuçları aynı kalıyor. | 7. sahneyi sunum bilgisayarında 8× hızla prova etmek. |
 
 ---
 
