@@ -1,12 +1,51 @@
 # Mobil robotta hareket, sensör ve enerji ortak tasarımı
 
-Robot Tasarımı ve Uygulamaları · 2026–2027 · Grup 4 (G04) · Konu 25
+*Co-Design of Robot Mobility, Sensors and Energy Systems*
 
-Katalog başlığı *Co-Design of Robot Mobility, Sensors and Energy Systems*.
+> **Ders** Robot Tasarımı ve Uygulamaları · 2026–2027<br>
+> **Proje alanı** Robot Design & System Optimization<br>
+> **Konu** 25 · **Grup** G04<br>
+> **Ortam** Python 3.10+ · Tkinter 2B simülasyon
 
-Kayıtlı grup üyeleri: Yiğit Sağım, Yağızhan Burak Yakar, Mehmet Berke Terzi ve Oğuzhan Malkoç.
+Aynı endüstriyel teslimat görevinde diferansiyel, Ackermann ve Mecanum sürüşlerinin hangi koridor, yük, sensör ve batarya koşullarında uygun olduğunu inceliyoruz. Tek köşede **540 koşunun 272’si teslimatla tamamlandı**.
 
-## Amaç ve kapsam
+```powershell
+python -m simulation --showcase
+```
+
+[Canlı sunum akışı](docs/sunum_akisi.md) · [Teknik rapor](docs/proje_raporu.md) · [Deney verileri](results/batch_comparison.csv) · [Pareto grafikleri](results/batch_pareto.pdf)
+
+![Tek köşe senaryosunun görev haritası](docs/figures/dar_kose.svg)
+
+## İçindekiler
+
+1. [Proje bilgileri ve ekip](#01-proje-bilgileri-ve-ekip)
+2. [Amaç, problem ve kapsam](#02-amaç-problem-ve-kapsam)
+3. [Yöntem ve algoritmalar](#03-yöntem-ve-algoritmalar)
+4. [Yöntem seçimi ve alternatifler](#04-yöntem-seçimi-ve-alternatifler)
+5. [Sistem mimarisi ve çalışma akışı](#05-sistem-mimarisi-ve-çalışma-akışı)
+6. [Geliştirme araçları ve simülasyon ortamı](#06-geliştirme-araçları-ve-simülasyon-ortamı)
+7. [Kurulum ve çalıştırma](#07-kurulum-ve-çalıştırma)
+8. [Testler, metrikler ve sonuçlar](#08-testler-metrikler-ve-sonuçlar)
+9. [Yol haritası ve ilerleme günlüğü](#09-yol-haritası-ve-ilerleme-günlüğü)
+10. [Araştırma kaynakları](#10-araştırma-kaynakları)
+
+---
+
+## 01. Proje bilgileri ve ekip
+
+| Üye | Öğrenci numarası |
+|---|---|
+| Yiğit Sağım | `032390040` |
+| Yağızhan Burak Yakar | `032490052` |
+| Mehmet Berke Terzi | `032490018` |
+| Oğuzhan Malkoç | `032490036` |
+
+[CV kayıt listesi](cv/README.md) · [Sunum görev paylaşımı](docs/sunum_akisi.md#konuşmacılar-ve-canlı-akış)
+
+---
+
+## 02. Amaç, problem ve kapsam
 
 Bir endüstriyel tesiste yük taşıyan mobil robotun sürüş mekanizması, sensör yerleşimi ve enerji bütçesi birlikte seçilir. Projenin amacı, dar geçit genişliği, yük miktarı ve batarya bütçesi değiştiğinde bu tasarım kararlarının teslimat başarısını nasıl etkilediğini ölçmektir.
 
@@ -14,33 +53,149 @@ Bir endüstriyel tesiste yük taşıyan mobil robotun sürüş mekanizması, sen
 
 Dar köşe senaryosunda diferansiyel, Ackermann ve Mecanum sürüşleri aynı 90° koridorda karşılaştırılır. Koridor genişliği değiştiğinde istasyonlar ve başlangıç pozu sabit kalır.
 
-İkinci harita **S-koridor**dur: robot önce sola, sonra sağa döner ve teslimat ikinci köşenin ardındadır. Rota daha uzundur ve her iki yöne dönüş gerektirir. Bu harita, tek köşede bulunan sonuçların başka bir yerleşimde de geçerli olup olmadığını sınar. Üçüncü harita **T-kavşak**tır: koridor kavşakta ikiye ayrılır ve robot sola döner. Bu haritanın zamanlı engeli hareketlidir: sağ koldan çıkan bir araba 0,5 m/s ile kavşaktan geçer ve robotun gideceği koldan haritayı terk eder. Robot hareketli bir engeli görünce yol verir: durur, sensörleri 1 s boyunca aracı görmeyince devam eder. Sabit engel ise eskisi gibi koşuyu bitirir. Yan sensörlü robot arabayı kavşağa girmeden görür, yol verir ve teslim eder; yalnız ön sensörlü robot yandan geleni görmez ve araba ona çarpar. Engeli kullanmayan sahnelerde T-kavşak sonuçları tek köşeye çok yakındır. Raporun 540 koşusu tek köşe haritasındadır; S-koridor ve T-kavşak ek karşılaştırmalardır.
+### Senaryolar
 
-[Proje raporu (PDF)](docs/grup_04_proje_raporu.pdf) ilk modelin (2 sensör düzeni, 270 koşu) sonuçlarını içerir. Güncel model ve 540 koşunun sonuçları bu sayfada ve [düzenlenebilir raporda](docs/proje_raporu.md) yer alır.
+| Harita | Görev ve inceleme |
+|---|---|
+| **Tek köşe** (`corner`) | Aynı başlangıç ve istasyonlarla 90° dönüş. Koridor genişliği, yük, sensör düzeni ve batarya bütçesi taranır. 540 koşuluk deney bu haritayı kullanır. |
+| **S-koridor** (`s_corridor`) | Arka arkaya sol ve sağ dönüşler. Tek köşedeki bulguların farklı bir yerleşimde nasıl değiştiği gözlemlenir. |
+| **T-kavşak** (`t_junction`) | Sağ koldan çıkan hareketli araba kavşaktan geçer. Engel algılanınca robot durup yol verir ve araç 1 s boyunca görünmeyince devam eder. |
 
-## Sınıf sunumu
+---
 
-~~~powershell
-python -m simulation --showcase
-~~~
+## 03. Yöntem ve algoritmalar
 
-Sunum modunda yedi hazır senaryo vardır. **1–2** üç sürüşü dar ve geniş koridorda karşılaştırır. **3**, 2. sahnedeki koşulları koruyup yükü 25 kg'a çıkarır. **4** ön ve ön + yan sensörü zamanlı engelle yan yana karşılaştırır. **5** aynı Mecanum'u iki sensör düzeniyle çalıştırıp sensörün ve işlemcinin enerji bedelini gösterir. **6** arka sensörü olmayan ve olan Ackermann'ı 0,75 m köşede karşılaştırır: arka sensörlü robot geri manevrayla döner. **7** üç sürüşe iki teslimatlık bir görev verir. **Koşulları değiştir** panelinde sürüşü, koridoru, sensör düzenini, yükü, bataryayı ve zamanlı engelin yerini veya çıkış zamanını ayarlayabilirsiniz. **Gelişmiş enerji varsayımları** bölümü taban gücü (rapor: 6 W) ve sensör başına gücü (rapor: 1,5 W) açar; farklı bir değerle yapılan koşu başlıkta ve sonuç kartında turuncu “Rapor dışı varsayım” notuyla işaretlenir. **Uygula** yeni koşuyu başa alır ve **Başlat** komutunu bekler. Koşu bitince haritada sonuç kartı çıkar; kartta süre, enerji, tepe tork ve geri manevra sayısı yazar. **0** açılış ekranını, **8** Pareto grafiğini, **9** sonuç haritasını, **Ö** özet ekranını aynı pencerede açar. Pareto ve sonuç haritası `results/batch_comparison.csv` dosyasından çizilir ve 120 mWh bütçedeki her koşuyu gösterir. Her iki sayfanın altındaki **Nasıl okunur?** notu grafiğin neyi anlattığını özetler. Karşılaştırma sahnelerinde haritaların altındaki batarya çubuğu harcanan enerjiyi hareket (mavi) ile sensör ve işlemci (sarı) payına ayırır. Hazır senaryo bitince o sahnenin dersini özetleyen **Ne görüyoruz?** notu çıkar. **F11** tam ekrana geçer. Pillow kuruluysa haritalar gerçekçi depo görünümüyle açılır: beton zemin, raflar ve gölgeler, zemin çizgileri. Sensörlü sahnelerde **Robotun gözü** düğmesi veya **E** tuşu sol üstte, robotun yalnızca kendi sensör ışınlarıyla çıkardığı haritayı açıp kapatır (gri: bilinmiyor, beyaz: boş, siyah: engel). Panel başta kapalıdır; koşunun ortasında açılsa da robotun o ana kadar gördüğü her şeyi gösterir. **Görünüm** düğmesi veya **G** tuşu gerçekçi görünümle şema arasında geçiş yapar. **Harita** düğmesi veya **H** tuşu yedi hazır sahneyi aynı koşullarla sırayla tek köşe, S-koridor ve T-kavşakta yeniden kurar. Varsayılan zamanlı engel S-koridorda ikinci köşenin ardına (7,0 / 5,2 m, 9 s), T-kavşakta sağ koldan gelen hareketli arabaya (6,0 / 1,0 m'den başlar, 6 s) dönüşür; **Ne görüyoruz?** notu o haritadaki sonuçları anlatır. Yol veren robotun altında **Yol veriyor** yazar; koşu bitince kaç saniye beklediği gösterilir. Çarpışma duvarla olduysa sonuç **Köşeye sığmadı**, zamanlı engelle olduysa **Engel çarptı** olarak yazılır. **Koşulları değiştir** panelinde de harita seçilebilir. [Sunum akışı ve yedek görseller](docs/sunum_akisi.md)
+| Bileşen | Model veya algoritma | Uygulama |
+|---|---|---|
+| Diferansiyel sürüş | İki tekerlekte hız eşlemesi. Gövde ara noktaya döner, sonra ileri gider. | [robot.py](src/robot.py) |
+| Ackermann sürüşü | Arka aks referanslı kinematik bisiklet modeli. Uygun köşede tek ileri yay, arka görüş etkinken dar köşede ileri ve geri yay dizisi. | [robot.py](src/robot.py) · [simulator.py](src/simulator.py) |
+| Mecanum sürüşü | X düzenli dört tekerleğin ileri ve ters kinematiği. Dar köşede gövde yönü korunarak yana geçilir. | [robot.py](src/robot.py) |
+| Hareket ve çarpışma | 0,05 s sabit zaman adımı, 0,50 m/s² ivme sınırı, 0,70 m/s yüksüz hız sınırı ve 0,28 m yarıçaplı süpürülen gövde. | [simulator.py](src/simulator.py) · [geometry.py](src/geometry.py) |
+| Sensör | 90° görüş, 2,50 m menzil ve 1° aralıklı ışın tarama. Duvar ve engel ilk isabette ışını keser. | [sensors.py](src/sensors.py) |
+| Enerji ve aktüatör | Taban güç, yuvarlanma, hızlanma ve sürüşe özgü hareket kayıpları. Sensör ve işlemci ayrı sayılır, tepe tork tahrik motoru başına hesaplanır. | [energy.py](src/energy.py) |
+| Deney analizi | Tam faktöriyel tarama. Başarılı koşular arasında süre–enerji ve süre–enerji–maliyet–kör açı Pareto karşılaştırmaları. | [experiments.py](simulation/experiments.py) |
 
-## Kurulum ve çalıştırma
+<details>
+<summary>Kinematik ve enerji denklemleri</summary>
+
+Poz q = (x, y, θ), gövde hızları ileri v, yanal vᵧ ve açısal ω ile 0,05 s adımlarla güncellenir:
+
+$$\dot{x} = v\cos\theta - v_y\sin\theta,\qquad \dot{y} = v\sin\theta + v_y\cos\theta,\qquad \dot{\theta} = \omega$$
+
+| Sürüş | Kinematik | Parametreler |
+|---|---|---|
+| Diferansiyel | $\omega_{L,R} = \dfrac{v \mp \omega W/2}{r}$, $v_y = 0$ | r = 0,09 m, W = 0,42 m, tekerlek ≤ 9 rad/s |
+| Ackermann | $\omega = \dfrac{v}{L}\tan\delta$, $R_{\min} = \dfrac{L}{\tan\delta_{\max}}$ | L = 0,24 m, δmax = 15° → Rmin ≈ 0,896 m |
+| Mecanum | $r\,\omega_{FL} = v - v_y - k\omega$, $r\,\omega_{FR} = v + v_y + k\omega$, $r\,\omega_{RL} = v + v_y - k\omega$, $r\,\omega_{RR} = v - v_y + k\omega$, $k = l_x + l_y$ | r = 0,09 m, lx = ly = 0,15 m, tekerlek ≤ 9 rad/s |
+
+Hareket enerjisi her adımda taban güç, yuvarlanma işi ve hızlanma işinden oluşur. Sensör enerjisi açık sensör sayısıyla orantılıdır. İşlemcinin sabit gücüne sensör başına ek güç eklenir.
+
+$$E_{\text{hareket}} = P_0\,\Delta t + \frac{C_{rr}\,m\,g\,(d + (k_y - 1)\,d_y + k_\theta\,|\Delta\theta|) + \max\!\big(0, \tfrac12 m (v_2^2 - v_1^2)\big)}{\eta}$$
+
+$$E_{\text{sensör}} = n\,P_s\,\Delta t,\qquad E_{\text{işlemci}} = \mathbf{1}_{n>0}(P_c + n\,P_{c,s})\,\Delta t,\qquad \tau_{\text{tepe}} = \max \frac{F\,r}{\eta\,N_{\text{motor}}}$$
+
+Toplam kütle gövde (18 kg), sensörler (tanesi 0,30 kg), sensör varsa işlemci (0,40 kg) ve taşınan yükten oluşur. P₀ = 6 W, Crr = 0,035, Pₛ = 1,5 W, P_c = 1 W ve P_c,s = 0,5 W alınır. Verim η, dönüş katsayısı k_θ (m/rad) ve Mecanum'un yanal çarpanı k_y sürüşe göre `src/energy.py` içindeki `PROFILES` tablosundadır. Yük alındıktan sonra hız üst sınırı $\sqrt{m_0/(m_0+m_{\text{yük}})}$ ile çarpılır.
+
+</details>
+
+---
+
+## 04. Yöntem seçimi ve alternatifler
+
+| Tasarım kararı | Gerekçe ve sınır |
+|---|---|
+| **Diferansiyel** | İki motor ve yerinde dönüş, dar köşede esneklik sağlar. Ara noktada yön almak süre ve enerjiye eklenir. |
+| **Ackermann** | Dönüş yarıçapı `L / tan(δmax)` ile sınırlı. 0,24 m dingil mesafesi ve 15° direksiyon sınırıyla yaklaşık 0,896 m yarıçap elde edilir. Arka görüş, kontrolcünün geri manevraya izin vermesini sağlar. |
+| **Mecanum** | Yana geçiş dönüş beklemesini azaltır. Model, dört motor ve makaralı tekerleklerin etkisini ayrı verim ve yanal kayıp katsayısıyla temsil eder. |
+| **Sensör yerleşimi** | Ön sensörün düşük güç ve maliyeti ile yan ve arka görüşün görev katkısı karşılaştırılır. Batarya hesabına sensörlerin gücü ve işlemci eklenir. |
+| **Parametrik, deterministik deney** | Aynı koşulda bir tasarımı değiştirerek farkı izlemek ve CSV sonuçlarını yeniden üretmek mümkündür. |
+
+Sürüş verimleri, güçler ve maliyetler simülasyon varsayımlarıdır. Zemin kayması, batarya gerilim eğrisi ve fren enerjisi geri kazanımı model kapsamının dışındadır. Ackermann’ın geri manevrası seçilen ileri–geri yay stratejisine göre değerlendirilir.
+
+---
+
+## 05. Sistem mimarisi ve çalışma akışı
+
+```mermaid
+flowchart TD
+    A["Harita ve görev parametreleri"] --> B["Sabit zaman adımı"]
+    B --> C["Görev durumuna göre hareket veya bekleme"]
+    C --> D{"Ayak izi çarpışıyor mu?"}
+    D -->|Evet| H["Çarpışma kaydı ve duruş"]
+    D -->|Hayır| E{"Enerji adım için yeterli mi?"}
+    E -->|Hayır| I["Batarya sınırında duruş"]
+    E -->|Evet| F["Poz, yük alımı veya teslimatı güncelle"]
+    F --> G["Sensör taraması"]
+    G -->|Sabit engel| J["Algılama ve duruş"]
+    G -->|Hareketli engel| K["Yol ver ve görüşü yeniden kontrol et"]
+    G -->|Görev sürüyor| B
+    K --> B
+    F --> L["Arayüz, CSV ve deney özeti"]
+```
+
+### Depo yapısı
+
+```text
+robotik/
+├── src/                     # Kinematik, senaryo, sensör, enerji ve simülasyon adımları
+├── simulation/              # Komut satırı, sunum penceresi ve deney çalıştırıcıları
+├── tests/                   # Otomatik doğrulama ve regresyon testleri
+├── docs/                    # Proje raporu, sunum akışı, diyagram ve görseller
+├── results/                 # CSV çıktıları ve Pareto grafikleri
+├── references/              # Akademik kaynakça ve BibTeX
+├── cv/                      # Grup üyelerinin CV kayıt listesi
+├── assets/                  # Görsel ve veri kaynakları için ayrılan alan
+├── requirements.txt        # İsteğe bağlı Pillow
+└── requirements-plot.txt   # Pareto PDF üretimi için ReportLab
+```
+
+---
+
+## 06. Geliştirme araçları ve simülasyon ortamı
+
+| Araç | Kullanım |
+|---|---|
+| Python 3.10+ | Deterministik adım motoru, komut satırı ve `unittest` |
+| Tkinter | Canlı karşılaştırmalar, ayar paneli ve deney görünümleri |
+| Pillow | İsteğe bağlı depo görünümü ve sensörlerin oluşturduğu yerel harita |
+| ReportLab | İsteğe bağlı vektör Pareto PDF üretimi |
+
+### Canlı sunum ve kısayollar
+
+| Ekran | Gösterim |
+|---|---|
+| **1–2** | Üç sürüşü 0,75 ve 1,00 m koridorda yan yana karşılaştır. |
+| **3** | 2. sahnenin genişlik ve bataryasını koruyup yükü 25 kg'a çıkar. |
+| **4–5** | Sensör yerleşiminin algılamaya ve enerjiye etkisini göster. |
+| **6–7** | Arka görüşle geri manevrayı ve art arda teslimatları göster. |
+| **8, 9, Ö** | Pareto grafiği, 120 mWh sonuç haritası ve toplu özet. |
+
+**Koşulları değiştir** panelinde sürüş, harita, genişlik, yük, sensör, batarya ve engel ayarlanabilir. **Gelişmiş enerji varsayımları** taban gücü ve sensör gücünü değiştirir; standart değerlerin dışındaki koşular arayüzde işaretlenir. **Uygula → Başlat** yeni koşuyu yürütür.
+
+**Boşluk** başlatır veya duraklatır. **R** koşuyu yeniden başlatır. **H** haritayı, **G** depo/şema görünümünü, **E** sensör tabanlı **Robotun gözü** panelini değiştirir. **F11** tam ekranı açar. [Ayrıntılı sunum akışı ve yedek görseller](docs/sunum_akisi.md)
+
+---
+
+## 07. Kurulum ve çalıştırma
 
 Python 3.10 veya üzeri gerekir. Demo Python 3.14 ile doğrulandı. Simülasyon için harici Python paketi gerekmez. Gerçekçi harita görünümü isteğe bağlı olarak Pillow kullanır (`pip install -r requirements.txt`); Pillow yoksa pencere şema görünümüyle çalışır. Görsel pencere için Python kurulumunda Tk/Tkinter bulunmalıdır. Bunu `python -m tkinter` komutuyla kontrol edebilirsiniz.
 
-Proje klasöründe şu komutları çalıştırın:
+Güncel GitHub dalını almak ve sunum modunu başlatmak için:
 
 ```powershell
-# Görsel demo
+git clone https://github.com/berketerz/Co-Design-of-Robot-Mobility-Sensors-and-Energy-Systems.git
+cd Co-Design-of-Robot-Mobility-Sensors-and-Energy-Systems
 python -m simulation --showcase
+```
 
+Aşağıdaki komutlar da proje kökünden çalıştırılır:
+
+```powershell
 # Pencere olmadan çalıştır ve ölçümleri kaydet
 python -m simulation --headless --output results/demo.csv
 ```
 
-Penceredeki **Duraklat** ve **Yeniden başlat** düğmeleriyle yürütmeyi kontrol edebilirsiniz. `--output` görsel modda da kullanılabilir. Dosya koşu sonlandığında yazılır.
+Tek koşuda `--output` kullanılırsa CSV simülasyon tamamlandığında yazılır.
 
 ### Dar köşe deneyi
 
@@ -63,6 +218,9 @@ python -m simulation --compare-sensors --output results/sensor_comparison.csv
 # Her düzeni ayrı pencerede izle
 python -m simulation --scenario corner --sensors front
 python -m simulation --scenario corner --sensors front-sides
+
+# T-kavşakta yandan gelen araç ve yol verme
+python -m simulation --scenario t_junction --sensors front-sides
 ```
 
 `--sensors` için `front`, `front-rear`, `front-sides` ve `all-round` seçilebilir. Varsayılan koşuda diferansiyel robot kullanılır. Tüm düzenlerde 6,50. saniyede köşenin çıkış kolunda aynı engel belirir. Yeşil alan sensör ışınlarının eriştiği bölgeyi, kahverengi tarama robotun yakınında kalan kör bölgeyi gösterir. Engel belirdiğinde kırmızı olarak çizilir. İlk algılamada robot durur ve pencere zamanı ve algılayan sensörü gösterir.
@@ -86,7 +244,7 @@ Enerji deneyinde aynı 1 m dar köşe, istasyonlar ve başlangıç pozu kullanı
 python -m simulation --compare-trips --output results/trip_comparison.csv
 ```
 
-Robot her teslimattan sonra yük alma istasyonuna döner ve yeni yük alır. Diferansiyel ve Mecanum dönüşte yeniden yön alır; Ackermann aynı yolu geri giderek döner ve bunun için arka sensöre ihtiyaç duyar. Arka sensörü olmayan Ackermann ilk teslimattan sonra `needs_rear_sensor` durumuyla durur.
+Art arda teslimat koşusunda robot yük alma istasyonuna dönüp yeni yük alır. Diferansiyel ve Mecanum dönüşte yeniden yön alır; Ackermann aynı yolu geri giderek döner ve bunun için arka sensöre ihtiyaç duyar. Arka sensörü olmayan Ackermann ilk teslimattan sonra `needs_rear_sensor` durumuyla durur.
 
 ### Toplu deney ve Pareto grafiği
 
@@ -102,58 +260,17 @@ Varsayılan matris beş genişlik (0,50, 0,75, 0,90, 1,00 ve 1,30 m), üç yük 
 
 [Koşu CSV’si](results/batch_comparison.csv) her deney için teslimat, süre, mesafe, hareket, sensör ve işlemci tüketimi, toplam kütle, tepe tork, platform maliyeti, kör açı, geri manevra sayısı, kalan batarya ve iki Pareto işaretini içerir. `pareto` süre ve enerjiye, `pareto_codesign` süre, enerji, platform maliyeti ve kör açıya göre hesaplanır. [Başarı özeti](results/batch_comparison_summary.csv) model başına genel sonucu ve her parametre düzeyi için teslimat ve başarısızlık sayılarını verir. Çıktı dosyası değiştirildiğinde özet aynı klasöre `_summary.csv` son ekiyle yazılır.
 
-## Yöntem ve mimari
+### Testler
 
-- **Diferansiyel sürüş.** `src/robot.py`, robotun doğrusal ve açısal hız komutlarını iki tekerleğin açısal hızına çevirir. Tekerlek hız sınırını uygular ve poz tahminini kinematik modelle günceller. Dönüşte tekerlekler zıt, düz gidişte aynı yönde döner.
-- **Ackermann sürüşü.** Kinematik bisiklet modeli, doğrusal hız ve ön tekerlek yön açısıyla arka aksın pozunu günceller. 0,24 m dingil mesafesi ve ±15° direksiyon sınırı yaklaşık 0,896 m minimum dönüş yarıçapı verir. Yay köşeye sığarsa robot merkez çizgisine teğet bir çeyrek yay çizer. Sığmazsa ve arka sensör varsa ileri-sol ve geri-sağ yaylarla çok noktalı dönüş yapar; arka sensör yoksa geri gitmez. Direksiyon 60°/s ile döner; yön değiştirirken robot durur ve direksiyonu çevirir.
-- **Mecanum sürüşü.** X düzenindeki dört tekerleğin hızları ileri, yanal ve açısal hız komutlarından hesaplanır. Tekerleklerden biri hız sınırına ulaşırsa tüm komutlar aynı oranda ölçeklenir. Dar köşede robot yatay koridorda ileri gider ve dikey koridora gövde yönünü sabit tutarak yanal hareketle geçer. Tek koşunun CSV çıktısı dört tekerleğin açısal hızlarını kaydeder.
-- **Görev ve ortam.** `src/scenario.py`, 10 × 7 m haritaları, istasyonları ve koridor duvarlarını tanımlar. `src/simulator.py`, görev akışını ve 0,05 saniyelik adımlarla çarpışma kontrolünü yürütür. Karşılaştırmada üç robot için 0,28 m yarıçaplı dairesel ayak izi, 0,70 m/s doğrusal hız sınırı ve 0,5 m/s² ivme kullanılır. Robot her ara noktada ve istasyonda durur; durma mesafesi $v^2/2a$ ile hesaplanır. Diferansiyel model koridor merkezinde durup yerinde döner. Dairesel ayak izinin her hareket adımında duvarlara temas edip etmediği denetlenir.
-- **Sensör görüşü.** `src/sensors.py`, her sensörü 2,50 m menzilli ve 90° görüş açılı ideal mesafe sensörü olarak modeller. Sensörler gövde merkezinden 0,20 m ötede ön, yan veya arka yöne yerleştirilir. Her sensör 0,30 kg ve 180 $ alınır; sensörleri işleyen bilgisayar 0,40 kg, 120 $ ve 1 W + sensör başına 0,5 W çeker. Her 0,05 s adımında 1° aralıklarla örneklenen ışınlar en yakındaki duvar, engel veya tesis sınırında kesilir. İlk isabetin zamanı ve sensörü kaydedilir. Sabit engel algılandığında hız komutları sıfırlanır ve koşu biter. Hareketli engel algılandığında robot yol verir: durur, sensörleri engeli 1 s boyunca görmeyince kaldığı yerden devam eder. Beklerken taban, sensör ve işlemci gücünü harcamaya devam eder. Simülasyonun çarpışma kontrolü, engel kör bölgede kalırsa da hareketi temas öncesi keser.
-- **Yük ve enerji.** `src/energy.py` gövde kütlesini 18 kg alır. Yük alma istasyonundan sonra etkin kütleye yük eklenir ve hız üst sınırı `sqrt(18 / (18 + yük_kg))` katsayısıyla düşürülür. Hareket tüketimi, 6 W sürüş elektroniği ve yuvarlanma işi tahmininden oluşur. İş hesabı kütleye, kat edilen mesafeye, dönüşe ve Mecanum'un yanal hareketine bağlıdır. Sürüş verimleri diferansiyel, Ackermann ve Mecanum için sırasıyla %72, %78 ve %60 varsayılmıştır. Her sensör açık kaldığı sürece 1,50 W çeker; işlemci gücü ayrı sayılır. Hızlanma işi $\tfrac12 m(v_2^2-v_1^2)$ hareket enerjisine eklenir, frenleme geri kazanılmaz. Tekerlek torku yuvarlanma ve hızlanma kuvvetinin tahrik motorlarına (diferansiyel 2, Ackermann 1, Mecanum 4) bölünmesiyle bulunur ve koşunun en yükseği kaydedilir. Bir sonraki 0,05 s adım için enerji yetmezse konum ve tüketim sayaçları korunur, robot durur. Bu yüzden başarısız koşunun sonunda küçük bir enerji bakiyesi olabilir.
-- **Görselleştirme ve ölçüm.** `simulation/` içindeki komut satırı giriş noktası tek koşuyu veya genişlik karşılaştırmasını çalıştırır. Tkinter katmanında kesikli çizgi senaryo merkez rotasını, turkuaz çizgi izlenen yolu gösterir. Her iki çalışma modu aynı simülasyon motorunu kullanır.
-
-### Model denklemleri
-
-Poz q = (x, y, θ), gövde hızları ileri v, yanal vᵧ ve açısal ω ile 0,05 s adımlarla güncellenir:
-
-$$\dot{x} = v\cos\theta - v_y\sin\theta,\qquad \dot{y} = v\sin\theta + v_y\cos\theta,\qquad \dot{\theta} = \omega$$
-
-| Sürüş | Kinematik | Parametreler |
-|---|---|---|
-| Diferansiyel | $\omega_{L,R} = \dfrac{v \mp \omega W/2}{r}$, $v_y = 0$ | r = 0,09 m, W = 0,42 m, tekerlek ≤ 9 rad/s |
-| Ackermann | $\omega = \dfrac{v}{L}\tan\delta$, $R_{\min} = \dfrac{L}{\tan\delta_{\max}}$ | L = 0,24 m, δmax = 15° → Rmin ≈ 0,896 m |
-| Mecanum | $r\,\omega_{FL} = v - v_y - k\omega$, $r\,\omega_{FR} = v + v_y + k\omega$, $r\,\omega_{RL} = v + v_y - k\omega$, $r\,\omega_{RR} = v - v_y + k\omega$, $k = l_x + l_y$ | r = 0,09 m, lx = ly = 0,15 m, tekerlek ≤ 9 rad/s |
-
-Hareket enerjisi her adımda taban güç, yuvarlanma işi ve hızlanma işinden oluşur; sensör ve işlemci enerjisi açık sensör sayısıyla orantılıdır:
-
-$$E_{\text{hareket}} = P_0\,\Delta t + \frac{C_{rr}\,m\,g\,(d + (k_y - 1)\,d_y + k_\theta\,|\Delta\theta|) + \max\!\big(0, \tfrac12 m (v_2^2 - v_1^2)\big)}{\eta}$$
-
-$$E_{\text{sensör}} = n\,P_s\,\Delta t,\qquad E_{\text{işlemci}} = (P_c + n\,P_{c,s})\,\Delta t,\qquad \tau_{\text{tepe}} = \max \frac{F\,r}{\eta\,N_{\text{motor}}}$$
-
-m = m₀ + n·0,30 + 0,40 + m_yük; P₀ = 6 W, Crr = 0,035, m₀ = 18 kg, Pₛ = 1,5 W, P_c = 1 W, P_c,s = 0,5 W. Verim η, dönüş katsayısı k_θ (m/rad) ve Mecanum'un yanal çarpanı k_y sürüşe göre `src/energy.py` içindeki `PROFILES` tablosundadır. Yük alındıktan sonra hız üst sınırı $\sqrt{m_0/(m_0+m_{\text{yük}})}$ ile çarpılır.
-
-### Bir simülasyon adımı
-
-```mermaid
-flowchart LR
-    A[Koşullar<br/>sürüş · koridor · sensör · yük · batarya] --> B[Görev durumu<br/>yük almaya git / taşı]
-    B --> C[Sensör ışınları<br/>engel görüldü mü?]
-    C -->|sabit engel| H[Dur: engel algılandı]
-    C -->|hareketli engel| Y[Yol ver<br/>1 s görünmeyince devam]
-    Y --> C
-    C -->|görülmedi| D[Kinematik<br/>tekerlek hızı → yeni poz]
-    D --> E[Çarpışma denetimi<br/>0,28 m ayak izi]
-    E -->|temas| I[Dur: çarpışma]
-    E -->|serbest| F[Enerji<br/>hareket + sensör + işlemci]
-    F -->|yetmedi| J[Dur: batarya bitti]
-    F -->|yetti| G{Teslim alanında mı?}
-    G -->|hayır| B
-    G -->|evet| K[Teslim edildi]
+```powershell
+python -m unittest discover -s tests -v
 ```
 
-Deney, ideal kinematik ve seçilen manevralarla yapılan bir karşılaştırmadır. Mecanum için tekerlek kayması hesaba katılmaz ve teslim alanında belirli bir gövde yönü aranmaz. Ackermann'ın geri manevrası açgözlü bir yay dizisidir; daha iyi planlanmış bir manevra daha kısa sürebilir. Enerji katsayıları, sensör ve işlemci fiyatları ve 0,120 Wh kullanılabilir görev bütçesi simülasyon varsayımlarıdır. Model motor geçişlerini, batarya gerilim eğrisini ve frenlemede enerji geri kazanımını hesaplamaz.
+---
 
-## Test, deney ve örnek sonuç
+## 08. Testler, metrikler ve sonuçlar
+
+### İlk demo ve dar köşe
 
 | Senaryo | Görev sonucu | Simülasyon süresi | Gidilen yol |
 |---|---|---:|---:|
@@ -169,9 +286,11 @@ Deney, ideal kinematik ve seçilen manevralarla yapılan bir karşılaştırmad�
 | 1,00 m | Teslim / 17,05 s / 8,60 m | Teslim / 14,80 s / 8,22 m | Teslim / 16,15 s / 8,60 m |
 | 1,30 m | Teslim / 17,05 s / 8,60 m | Teslim / 14,80 s / 8,22 m | Teslim / 16,15 s / 8,60 m |
 
-Bu tablo sensörsüz koşudur; sensörsüz Ackermann geri gidemediği için 0,75 ve 0,90 m'de köşede durur. Arka sensörle aynı robot 0,75 m'de 4 yön değişimiyle 23,90 s'de teslim eder.
+Bu tablo sensörsüz koşuyu gösterir. Model, arka görüş olmadan geri manevraya izin vermediği için Ackermann 0,75 ve 0,90 m'de köşede durur. Arka sensörle aynı robot 0,75 m'de 4 yön değişimiyle 23,90 s'de teslim eder.
 
 [Dar köşe karşılaştırma CSV’si](results/corner_comparison.csv) her genişlik ve model için bir satır içerir. Başarısız koşularda zaman ve mesafe simülasyonun durduğu ana kadardır. Toplu komut, başaramayan tasarımları sonuç olarak kaydeder ve karşılaştırmayı sürdürür.
+
+### Sensör yerleşimi
 
 | Sensör düzeni | İlk algılama | Engel belirdikten sonra | Algılayan sensör |
 |---|---:|---:|---|
@@ -180,11 +299,25 @@ Bu tablo sensörsüz koşudur; sensörsüz Ackermann geri gidemediği için 0,75
 | Ön + sol + sağ | 8,00 s | 1,50 s | Sol |
 | Dört yön | 8,00 s | 1,50 s | Sol |
 
-[Sensör karşılaştırma CSV’si](results/sensor_comparison.csv) 1 m genişlikteki koşunun ölçümlerini içerir. Robot artık köşeye yavaşlayarak girdiği için engel belirdiğinde daha geridedir; yan sensör onu ön sensörden 2,15 s önce görür. Ön sensör, robot köşede dönüp engel görüş alanına girince algılar. Zamanlar 0,05 s örnekleme aralığına bağlıdır. Model, sensör gürültüsünü veya gecikmesini içermez.
+[Sensör karşılaştırma CSV’si](results/sensor_comparison.csv), 1 m genişlikteki tek köşede 6,50 s’de beliren sabit engeli karşılaştırır. Yan sensör engeli ön sensörden 2,15 s önce görür. Ön sensör, robot köşede dönüp engel görüş alanına girince algılar. Zamanlar 0,05 s örnekleme aralığına bağlıdır. Model, sensör gürültüsünü veya gecikmesini içermez.
+
+**T-kavşak ek deneyi.** Yalnız ön sensörlü koşuda araba **9,95 s’de** robota çarpar. Ön ve yan sensörlü robot yol verir, **7,75 s** bekler ve **25,00 s’de** teslim eder. Canlı sunumda **4** ile sensör karşılaştırmasını açıp **H** ile T-kavşağı seçebilirsiniz.
+
+### Yük ve enerji
 
 [Yük ve enerji karşılaştırma CSV’si](results/energy_comparison.csv) dokuz koşu için hareket, sensör ve işlemci tüketimini, tepe torku, kalan bataryayı ve teslimat sonucunu ayrı ayrı içerir. 120 mWh ile 0 ve 10 kg'da üç sürüş de teslim etti. 25 kg'da yalnız Ackermann teslim etti; tek tahrik motoru 4,34 N·m ile en yüksek torku istedi. Diferansiyel ve Mecanum enerji sınırında durdu. Başarısız koşulardaki tüketim, durma anına kadarki değerdir.
 
-### Toplu deney sonuçları
+**3. sunum sahnesi** genişliği 1,00 m ve batarya bütçesini 120 mWh tutar. 2. sahneye göre tek değişken 0 → 25 kg yüktür. Bu iki sahne sensörsüz çalışır.
+
+| 25 kg, sensörsüz | Teslimat süresi | Hareket enerjisi | Tepe tork |
+|---|---:|---:|---:|
+| Diferansiyel | 22,45 s | 90,07 mWh | 2,23 N·m |
+| Ackermann | 19,90 s | 79,33 mWh | 4,21 N·m |
+| Mecanum | 21,10 s | 105,94 mWh | 1,56 N·m |
+
+### 540 koşuluk deney matrisi
+
+Matris tek köşede **3 sürüş × 5 genişlik × 3 yük × 4 sensör düzeni × 3 batarya bütçesi** içerir. Her birleşim bir deterministik koşudur. T-kavşak ve S-koridor sonuçları ayrı deneylerdir.
 
 | Sürüş | 100 mWh | 120 mWh | 150 mWh | Toplam |
 |---|---:|---:|---:|---:|
@@ -193,6 +326,8 @@ Bu tablo sensörsüz koşudur; sensörsüz Ackermann geri gidemediği için 0,75
 | Mecanum | 16/60 | 28/60 | 44/60 | 88/180 · %48,89 |
 | **Tüm sürüşler** | **57/180** | **90/180** | **125/180** | **272/540 · %50,37** |
 
+### Art arda teslimat
+
 | Görev yoğunluğu (1 Wh, 10 kg) | Diferansiyel | Ackermann | Mecanum |
 |---|---:|---:|---:|
 | 0,75 m · ön | 7 | 0 (köşede durdu) | 7 |
@@ -200,34 +335,35 @@ Bu tablo sensörsüz koşudur; sensörsüz Ackermann geri gidemediği için 0,75
 | 1,00 m · ön | 7 | 1 (arka sensör yok) | 7 |
 | 1,00 m · ön + arka | 6 | **8** | 6 |
 
+### Süre, enerji ve Pareto sınırı
+
+![120 mWh bütçe için süre ve enerji Pareto grafiği](docs/figures/pareto_120mwh.png)
+
 [Pareto grafiğinde](results/batch_pareto.pdf) her panel sabit bir genişlik, yük ve batarya bütçesindeki tasarımları karşılaştırır. Noktalar başarılı teslimatları gösterir. Bir noktanın Pareto sınırına girebilmesi için aynı panelde hem en az onun kadar hızlı hem en az onun kadar az enerji harcayan ve bunlardan birinde kesin iyileşme sağlayan başka bir koşu bulunmamalıdır. Eksenler paneller arasında aynıdır. Dolu işaretler Pareto sınırını, kesikli çizgi aynı paneldeki birden fazla sınır noktasını gösterir.
 
 Örneğin 120 mWh bütçe, 0,75 m koridor, 0 kg yük ve ön sensörle diferansiyel sürüş 17,05 s ve 70,05 mWh, Mecanum ise 16,15 s ve 76,58 mWh ile teslim etti. İkisi de süre–enerji sınırındadır. Bu sınırda yalnız ön sensörlü tasarımlar kalır, çünkü engelsiz koşuda ek sensörün yalnız bedeli görünür. Platform maliyeti ve kör açı da hedef olarak eklendiğinde (`pareto_codesign`) 540 koşudan 174'ü sınırdadır: ek sensörler maliyeti ve enerjiyi artırır ama kör açıyı 270°'den 0°'ye indirir. Fiyatlar: diferansiyel 1200 $, Ackermann 1100 $, Mecanum 1900 $ gövde; sensör 180 $; işlemci 120 $.
 
-Kinematik, dar köşe, geri manevra, çok turlu görev, sensör, enerji ve Pareto testlerini çalıştırmak için `python -m unittest discover -s tests -v` komutunu kullanın.
+### Deney dosyaları
 
-## Dosya düzeni
-
-| Yol | İçerik |
+| Dosya | İçerik |
 |---|---|
-| `src/` | Kinematik, kontrol, ortam ve görev kodu |
-| `simulation/` | Çalıştırma komutu ve 2B görselleştirme |
-| `tests/` | Sürüş, dar köşe, sensör ve enerji testleri |
-| `docs/` | Rapor ve mimari diyagramlar |
-| `results/` | Deney çıktıları |
-| `cv/` | Grup üyelerinin ekleyeceği CV dosyaları ve beklenen dosya adları |
-| `assets/` | Görseller ve senaryo veri dosyaları |
-| `references/` | Kaynakça, her kaynağın modelde kullanıldığı yer ve BibTeX kayıtları |
-| `requirements.txt` | Python bağımlılıkları |
-| `requirements-plot.txt` | PDF Pareto grafiği için isteğe bağlı bağımlılık |
+| [batch_comparison.csv](results/batch_comparison.csv) | Teslimat, süre, mesafe, hareket/sensör/işlemci enerjisi, kalan batarya, tepe tork, kütle, maliyet, kör açı ve Pareto işaretleri |
+| [batch_comparison_summary.csv](results/batch_comparison_summary.csv) | Sürüş ve faktör düzeyine göre başarı ve durma nedenleri |
+| [batch_pareto.pdf](results/batch_pareto.pdf) | 100, 120 ve 150 mWh için grafiğin tam ölçekli sayfaları |
+| [trip_comparison.csv](results/trip_comparison.csv) | Art arda teslimat ve geri manevra sonuçları |
 
-## Yol haritası
+Kinematik, çarpışma, sensör algılama, enerji hesabı, geri manevra, görev yoğunluğu ve Pareto sınıflandırması `tests/` altında doğrulanır.
 
-1. **İlk demo** — diferansiyel sürüş, çarpışma denetimi ve tek yük teslimatı. Tamamlandı.
-2. **Alternatif hareket mekanizmaları** — Diferansiyel, Ackermann ve Mecanum dar köşede karşılaştırıldı. Tamamlandı.
-3. **Sensör ve enerji** — Sensör görüşü ve algılama gecikmesi ölçüldü. Yüke bağlı hız sınırı, hareket ve sensör tüketimi ile batarya bütçesi modellendi.
-4. **Karşılaştırmalı deneyler ve rapor** — genişlik, yük, sensör ve batarya matrisi çalıştırıldı. Teslimat başarısı ve süre–enerji dengesi kaydedildi. Rapor tamamlandı.
-5. **Model genişletme** — ivme ve tepe tork, sensör ve işlemci gücü, kütlesi ve maliyeti, arka sensör ve Ackermann geri manevrası, art arda teslimatla görev yoğunluğu eklendi. Tamamlandı. T-kavşakta hareketli engel ve yol verme eklendi; engel mesafesi karşılaştırması kapsam dışında kaldı.
+---
+
+## 09. Yol haritası ve ilerleme günlüğü
+
+- [x] İlk çalışan diferansiyel teslimat demosu.
+- [x] Üç sürüş modeli, parametrik koridor ve dört sensör düzeni.
+- [x] Yük, enerji, işlemci, aktüatör tepe torku ve geri manevra.
+- [x] 540 koşuluk deney, Pareto analizi ve teknik Markdown raporu.
+- [x] S-koridor, T-kavşak ve hareketli engelde yol verme.
+- [ ] S-koridor ve T-kavşak deneylerini rapora, 540 koşuluk sonuçları PDF sürümüne aktarma.
 
 ### İlerleme günlüğü
 
@@ -243,7 +379,17 @@ Kinematik, dar köşe, geri manevra, çok turlu görev, sensör, enerji ve Paret
 | 2026-12-20 | İvme, tepe tork, işlemci, sensör kütlesi ve maliyeti, arka sensör, Ackermann geri manevrası ve görev yoğunluğu eklendi. | Matris 540 koşuya çıktı, 272 teslimat. 1 Wh ile arka sensörlü Ackermann 8 teslimatla öne geçti. | Raporun PDF sürümünü yeni sonuçlarla güncellemek. |
 | 2026-12-20 | Gerçekçi depo görünümü, Robotun gözü paneli, S-koridor ve T-kavşak haritaları, T-kavşakta hareketli engel ve yol verme, Pareto ve sonuç haritası sayfalarına okuma notları eklendi. | T-kavşak 4. sahnede yan sensörlü robot arabaya yol verip 25,00 s'de teslim ediyor; yalnız ön sensörlü robota araba 9,95 s'de çarpıyor. Tek köşe sonuçları değişmedi. | S-koridor ve T-kavşak sonuçlarını rapora eklemek. |
 
-## Kaynaklar
+---
 
-- *Robot Tasarımı ve Uygulamaları 2026–2027 Grup Proje Kayıt Formu*, Proje Kataloğu konu 25 ve GitHub Rehberi. Proje kapsamı ve teslim düzeni.
-- Kinematik, sensör, enerji ve Pareto modellerinin dayandığı kaynaklar, kullanıldıkları kod dosyaları ve BibTeX kayıtları [references/README.md](references/README.md) içindedir.
+## 10. Araştırma kaynakları
+
+| Kaynak | Projede dayanak olduğu bölüm |
+|---|---|
+| Robot Tasarımı ve Uygulamaları Proje Kataloğu ve GitHub Rehberi | Konu 25, kapsam ve teslim düzeni |
+| [Lynch ve Park, Modern Robotics](https://modernrobotics.northwestern.edu/nu-gm-book-resource/) | Tekerlekli robotların kinematiği |
+| [Snider, Automatic Steering Methods](https://publications.ri.cmu.edu/storage/publications/pub_files/2009/2/Automatic_Steering_Methods_for_Autonomous_Automobile_Path_Tracking.pdf#page=25) | Ackermann bisiklet modeli |
+| [Thrun, Burgard ve Fox, Probabilistic Robotics](https://mitpress.mit.edu/9780262201629/probabilistic-robotics/) | Işın tabanlı mesafe sensörü modeli |
+| [MathWorks, Rolling Resistance](https://www.mathworks.com/help/sdl/ref/rollingresistance.html) ve [Oriental Motor, Motor Sizing Calculations](https://www.orientalmotor.com/technology/motor-sizing-calculations.html) | Yuvarlanma direnci ve aktüatör ön boyutlandırması |
+| [Deb ve çalışma arkadaşları, NSGA-II](https://doi.org/10.1109/4235.996017) | Pareto baskınlığı kavramı |
+
+[Kod dosyalarıyla eşleştirilmiş kaynakça ve BibTeX](references/README.md) · [Güncel Markdown raporu](docs/proje_raporu.md) · [İlk deney setine ait PDF raporu (270 koşu)](docs/grup_04_proje_raporu.pdf)
